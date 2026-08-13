@@ -48,6 +48,31 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 4 | Radix-tree prefix cache with refcounted eviction | ⬜ next |
 | 5 | Fused Triton paged-attention kernel | ⬜ |
 | 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
+| 6.5 | FastAPI front-end | ⬜ |
+
+Phase 6.5 is not in the original build plan: the architecture and definition of
+done both call for an HTTP server, but no phase created one. It is scheduled
+after benchmarking deliberately — it is a thin async wrapper over the engine's
+existing `step()` loop, and building it before Phase 5 would mean rewriting it
+once the hot path changes.
+
+### Where performance actually stands
+
+| | output throughput |
+|---|---|
+| Phase 0 HF baseline | **647.0 tok/s** |
+| ours, continuous batching | 225.3 tok/s |
+| ours, static batching | 123.1 tok/s |
+
+**We are currently 2.9× slower than the baseline we exist to beat.** Phase 3's
+1.83× is an internal comparison — us against our own static runner — and does
+not change that. The cause is known and deliberate: Phase 2's gather is a
+Python loop over sequences, per layer, materialising KV each time. At 32
+sequences × 16 layers that is ~500 loop iterations and thousands of kernel
+launches per decode step, which is the 121 ms TPOT we measure.
+
+Phase 5 is where that is fixed, which means the project's headline claim rests
+entirely on that phase. Stated here rather than discovered at Phase 6.
 
 ## Model
 
