@@ -173,6 +173,21 @@ class RadixPrefixCache:
             nodes=nodes,
         )
 
+    def record_query(self, num_query_tokens: int, match: PrefixMatch) -> None:
+        """Count one lookup that the caller actually acted on.
+
+        Kept separate from `match` for the same reason `acquire` is: admission
+        control has to ask "how much would this save?" before it knows whether
+        the request can run at all. A request deferred for want of blocks would
+        otherwise be counted as a fresh query on every iteration it spends
+        waiting, diluting the hit rate with re-asks rather than requests.
+        """
+        self.stats.num_queries += 1
+        self.stats.total_query_tokens += num_query_tokens
+        if match.is_hit:
+            self.stats.num_hits += 1
+            self.stats.cached_tokens_reused += match.num_tokens
+
     def acquire(self, match: PrefixMatch, now: float | None = None) -> list[int]:
         """Take a reference to every block in `match`, and mark it recently used.
 

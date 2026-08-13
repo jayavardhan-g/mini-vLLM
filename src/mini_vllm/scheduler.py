@@ -44,7 +44,7 @@ from enum import Enum
 from .block_allocator import BlockAllocator, OutOfBlocksError
 from .block_table import BlockTable
 from .constants import DEFAULT_BLOCK_SIZE
-from .prefix_cache import RadixPrefixCache
+from .prefix_cache import PrefixMatch, RadixPrefixCache
 
 
 class RequestTooLargeError(ValueError):
@@ -320,7 +320,19 @@ class Scheduler:
         return budget
 
     def _schedule_waiting(self, output: SchedulerOutput, budget: int) -> None:
-        """Admit new requests while blocks and budget allow."""
+        """Admit new requests while blocks and budget allow.
+
+        **Nothing about the request is mutated until the admission is certain.**
+        That ordering is load-bearing, not tidiness. An earlier version
+        consulted the prefix cache first — taking block references, seeding the
+        table and setting `num_computed_tokens` — and could then still `break`
+        on the watermark check below, leaving the request half-admitted: the
+        references it took were never released, so those blocks could never be
+        evicted, and its next admission built a *fresh* block table while
+        `num_computed_tokens` still claimed a prefix that table did not hold.
+        The positions `_prepare` then derived addressed the wrong blocks
+        entirely.
+        """
         preempted_now = {id(r) for r in output.preempted}
         while self.waiting:
             if len(self.running) >= self.config.max_num_seqs:
@@ -330,23 +342,42 @@ class Scheduler:
             # preemption and thrash. It becomes eligible again next iteration.
             if id(request) in preempted_now:
                 break
-            num_tokens = request.num_uncomputed_tokens
-            if num_tokens > budget:
+            if request.num_uncomputed_tokens > budget:
                 break  # FCFS: do not skip ahead to a smaller request
 
-            table = request.table or BlockTable(self.allocator, self.block_size)
-            reused = self._reuse_cached_prefix(request, table)
-            num_tokens = request.num_uncomputed_tokens
-            if num_tokens > budget and reused == 0:
+            # `is not None`, not truthiness: a preempted request's table is
+            # empty and therefore falsy, and quietly replacing it here left
+            # `table` and `request.table` as two different objects.
+            table = (
+                request.table
+                if request.table is not None
+                else BlockTable(self.allocator, self.block_size)
+            )
+            match = self._match_cached_prefix(request, table)
+            needed = self._blocks_to_admit(request, table, match)
+            # Reclaiming cached blocks is cheaper than preempting a live
+            # request, so try that before giving up on this admission.
+            #
+            # Eviction can reclaim the very prefix this request matched, which
+            # *raises* what it needs — freeing one block can cost it two. So
+            # re-match and go round again rather than assuming a single pass
+            # suffices; assuming it did wedged the scheduler, which then
+            # admitted nothing while requests waited. This terminates: every
+            # round that continues freed at least one block, and the cache
+            # holds finitely many.
+            while self.allocator.num_free_blocks - needed < self.watermark_blocks:
+                if self._evict_for(needed) == 0:
+                    break
+                match = self._match_cached_prefix(request, table)
+                needed = self._blocks_to_admit(request, table, match)
+            if self.allocator.num_free_blocks - needed < self.watermark_blocks:
                 break
 
-            needed = table.blocks_needed_for(num_tokens)
-            if self.allocator.num_free_blocks - needed < self.watermark_blocks:
-                # Reclaiming cached blocks is cheaper than preempting a live
-                # request, so try it before giving up on this admission.
-                self._evict_for(needed)
-                if self.allocator.num_free_blocks - needed < self.watermark_blocks:
-                    break
+            # Admission can no longer fail, so this is the first point at which
+            # the request may be touched.
+            if match is not None:
+                self._adopt_cached_prefix(request, table, match)
+            num_tokens = request.num_uncomputed_tokens
 
             self.waiting.pop(0)
             request.table = table
@@ -355,31 +386,59 @@ class Scheduler:
             output.scheduled.append(self._prepare(request))
             budget -= num_tokens
 
-    def _reuse_cached_prefix(self, request: Request, table: BlockTable) -> int:
-        """Seed `table` from the prefix cache. Returns tokens reused.
+    def _match_cached_prefix(
+        self, request: Request, table: BlockTable
+    ) -> "PrefixMatch | None":
+        """How much of `request` the prefix cache could supply. Mutates nothing.
 
-        Only applies to a request that has computed nothing yet — a fresh
-        arrival, or one that was preempted and had its KV dropped. The last
-        token is excluded from the lookup on purpose: a request whose entire
-        context is cached would otherwise have nothing left to run, and the
-        forward pass needs at least one token to produce logits from.
+        Returns None when the request cannot adopt a prefix at all — it has
+        already computed something, or its table already holds blocks. Only a
+        request starting from scratch qualifies: a fresh arrival, or one that
+        was preempted and had its KV dropped.
+
+        The last token is excluded from the lookup on purpose: a request whose
+        entire context is cached would otherwise have nothing left to run, and
+        the forward pass needs at least one token to produce logits from.
         """
         if self.prefix_cache is None or request.num_computed_tokens or table.num_blocks:
-            return 0
+            return None
         candidate = request.all_token_ids[:-1]
         if len(candidate) < self.block_size:
-            return 0
+            return None
+        # Deliberately unrecorded: this is a probe, and the query is only a
+        # real query once the request it belongs to is admitted.
+        return self.prefix_cache.match(candidate, record_stats=False)
 
-        match = self.prefix_cache.match(candidate)
+    def _blocks_to_admit(
+        self, request: Request, table: BlockTable, match: "PrefixMatch | None"
+    ) -> int:
+        """Free blocks this admission would draw from the pool.
+
+        A cache hit lowers the count rather than raising it: the adopted blocks
+        are already allocated, so only the tokens past the cached prefix need
+        blocks of their own.
+        """
+        if match is None or not match.is_hit:
+            return table.blocks_needed_for(request.num_uncomputed_tokens)
+        total_blocks = (request.num_tokens + self.block_size - 1) // self.block_size
+        return total_blocks - match.num_blocks
+
+    def _adopt_cached_prefix(
+        self, request: Request, table: BlockTable, match: "PrefixMatch"
+    ) -> None:
+        """Commit to a match: take its references and seed the table with them.
+
+        Only ever called once the admission is guaranteed, because every line
+        of it is a mutation that has no safe undo.
+        """
+        self.prefix_cache.record_query(len(request.all_token_ids) - 1, match)
         if not match.is_hit:
-            return 0
-
+            return
         self.prefix_cache.acquire(match)
         table.adopt_blocks(match.block_ids, match.num_tokens)
         request.num_computed_tokens = match.num_tokens
         request.num_cached_tokens = match.num_tokens
         self.stats.total_cached_tokens_reused += match.num_tokens
-        return match.num_tokens
 
     def _evict_for(self, num_blocks: int) -> int:
         """Reclaim cached blocks to make room. Returns how many were freed."""
