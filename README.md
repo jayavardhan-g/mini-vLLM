@@ -45,7 +45,7 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 1 | Paged KV-cache memory manager (block table + allocator) | ✅ done |
 | 2 | Naive paged attention (correctness vs. unpaged baseline) | ✅ done |
 | 3 | Continuous-batching scheduler | ✅ done |
-| 4 | Radix-tree prefix cache with refcounted eviction | ⬜ next |
+| 4 | Radix-tree prefix cache with refcounted eviction | ⚠️ **incomplete** |
 | 5 | Fused Triton paged-attention kernel | ⬜ |
 | 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
 | 6.5 | FastAPI front-end | ⬜ |
@@ -316,6 +316,40 @@ reasoning:
   equivalent, not bitwise identical in bfloat16, so a genuine tie can resolve
   either way. The tests assert no divergence *where the model was confident*,
   which is what a real bug would look like.
+
+## Phase 4 (incomplete): radix prefix cache
+
+The tree, reference counting, and LRU eviction are built and pass 28 unit tests
+including a randomised stress run. Blocks are keyed by exact token contents, the
+tree holds one reference per cached block, sequences take another on reuse, and
+eviction only ever considers blocks whose count is exactly 1 — so a block in use
+by a live sequence is structurally ineligible, not merely checked for.
+
+**`enable_prefix_cache` defaults to `False`.** Two problems remain:
+
+1. **Blocks are inserted only when a request finishes.** Continuous batching
+   admits every queued request in the first iteration, so requests sharing a
+   prefix are all in flight before anything is cached, and the hit rate on the
+   `shared_prefix` workload is zero. The fix is to insert blocks as they become
+   full during prefill and decode, rather than at completion. This is a design
+   gap, not a defect.
+
+2. **Open correctness bug.** Running identical prompts twice on the same engine
+   produces different output on the second run, which *does* hit the cache:
+
+   ```
+   run 1: [4703, 82475, 14236,   304,  5942, 527]
+   run 2: [5810,   374,   459, 24131,   315, 1493]
+   ```
+
+   The continuations diverge completely, so this is not a bfloat16 near-tie of
+   the kind Phase 3 documented. It points at the cache serving KV that does not
+   correspond to the tokens it is keyed on. Unresolved.
+
+Both are marked `xfail(strict=True)` in `tests/test_prefix_cache_engine.py`, so
+the suite stays green while the failures remain visible and will fail loudly
+the moment they start passing. The correct-but-slower path is the default until
+(2) is understood — a cache that is fast and wrong is worse than no cache.
 
 ## Layout
 

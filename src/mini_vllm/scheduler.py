@@ -44,6 +44,7 @@ from enum import Enum
 from .block_allocator import BlockAllocator, OutOfBlocksError
 from .block_table import BlockTable
 from .constants import DEFAULT_BLOCK_SIZE
+from .prefix_cache import RadixPrefixCache
 
 
 class RequestTooLargeError(ValueError):
@@ -84,6 +85,7 @@ class Request:
     status: RequestStatus = RequestStatus.WAITING
     table: BlockTable | None = None
     num_computed_tokens: int = 0
+    num_cached_tokens: int = 0
     num_preemptions: int = 0
     first_token_time: float | None = None
     finish_time: float | None = None
@@ -194,6 +196,8 @@ class SchedulerStats:
     total_prefill_tokens: int = 0
     total_decode_tokens: int = 0
     max_running: int = 0
+    total_cached_tokens_reused: int = 0
+    num_cache_evictions: int = 0
 
 
 class Scheduler:
@@ -205,11 +209,13 @@ class Scheduler:
         block_size: int = DEFAULT_BLOCK_SIZE,
         config: SchedulerConfig | None = None,
         eos_token_id: int | None = None,
+        prefix_cache: "RadixPrefixCache | None" = None,
     ) -> None:
         self.allocator = allocator
         self.block_size = block_size
         self.config = config or SchedulerConfig()
         self.eos_token_id = eos_token_id
+        self.prefix_cache = prefix_cache
 
         self.waiting: list[Request] = []
         self.running: list[Request] = []
@@ -289,6 +295,10 @@ class Scheduler:
 
             # A decode needs a new block only when crossing a block boundary.
             needed = request.table.blocks_needed_for(num_new)
+            if self.allocator.num_free_blocks < needed:
+                # Cached blocks are unused by definition; preemption discards
+                # work a live request already did. Always prefer the former.
+                self._evict_for(needed)
             while self.allocator.num_free_blocks < needed:
                 victim = self._pick_victim(protect_index=index)
                 if victim is None:
@@ -325,9 +335,18 @@ class Scheduler:
                 break  # FCFS: do not skip ahead to a smaller request
 
             table = request.table or BlockTable(self.allocator, self.block_size)
+            reused = self._reuse_cached_prefix(request, table)
+            num_tokens = request.num_uncomputed_tokens
+            if num_tokens > budget and reused == 0:
+                break
+
             needed = table.blocks_needed_for(num_tokens)
             if self.allocator.num_free_blocks - needed < self.watermark_blocks:
-                break
+                # Reclaiming cached blocks is cheaper than preempting a live
+                # request, so try it before giving up on this admission.
+                self._evict_for(needed)
+                if self.allocator.num_free_blocks - needed < self.watermark_blocks:
+                    break
 
             self.waiting.pop(0)
             request.table = table
@@ -335,6 +354,43 @@ class Scheduler:
             self.running.append(request)
             output.scheduled.append(self._prepare(request))
             budget -= num_tokens
+
+    def _reuse_cached_prefix(self, request: Request, table: BlockTable) -> int:
+        """Seed `table` from the prefix cache. Returns tokens reused.
+
+        Only applies to a request that has computed nothing yet — a fresh
+        arrival, or one that was preempted and had its KV dropped. The last
+        token is excluded from the lookup on purpose: a request whose entire
+        context is cached would otherwise have nothing left to run, and the
+        forward pass needs at least one token to produce logits from.
+        """
+        if self.prefix_cache is None or request.num_computed_tokens or table.num_blocks:
+            return 0
+        candidate = request.all_token_ids[:-1]
+        if len(candidate) < self.block_size:
+            return 0
+
+        match = self.prefix_cache.match(candidate)
+        if not match.is_hit:
+            return 0
+
+        self.prefix_cache.acquire(match)
+        table.adopt_blocks(match.block_ids, match.num_tokens)
+        request.num_computed_tokens = match.num_tokens
+        request.num_cached_tokens = match.num_tokens
+        self.stats.total_cached_tokens_reused += match.num_tokens
+        return match.num_tokens
+
+    def _evict_for(self, num_blocks: int) -> int:
+        """Reclaim cached blocks to make room. Returns how many were freed."""
+        if self.prefix_cache is None:
+            return 0
+        deficit = num_blocks - (self.allocator.num_free_blocks - self.watermark_blocks)
+        if deficit <= 0:
+            return 0
+        freed = self.prefix_cache.evict(deficit)
+        self.stats.num_cache_evictions += freed
+        return freed
 
     def _prepare(self, request: Request) -> ScheduledRequest:
         """Grow the block table and build this iteration's flat inputs."""
@@ -420,6 +476,11 @@ class Scheduler:
         request.status = RequestStatus.FINISHED
         request.finish_time = now
         if request.table is not None:
+            # Insert *before* freeing: insertion takes the tree's own reference,
+            # so the blocks survive the release below instead of being handed
+            # straight back to the pool.
+            if self.prefix_cache is not None:
+                self.prefix_cache.insert(request.all_token_ids, request.table.block_ids)
             request.table.free()  # blocks go back immediately, not at batch end
         if request in self.running:
             self.running.remove(request)

@@ -20,6 +20,7 @@ from .block_allocator import BlockAllocator
 from .constants import DEFAULT_BLOCK_SIZE
 from .kv_cache import KVCacheConfig, PagedKVCache
 from .model.llama import PagedLlama
+from .prefix_cache import RadixPrefixCache
 from .scheduler import Request, Scheduler, SchedulerConfig, SchedulerStats
 
 
@@ -34,6 +35,8 @@ class EngineOutput:
     first_token_time: float | None
     finish_time: float | None
     num_preemptions: int
+    #: Prompt tokens served from the prefix cache instead of being prefilled.
+    num_cached_tokens: int = 0
 
 
 class ContinuousBatchingEngine:
@@ -48,6 +51,17 @@ class ContinuousBatchingEngine:
         dtype: torch.dtype = torch.bfloat16,
         scheduler_config: SchedulerConfig | None = None,
         eos_token_id: int | None = None,
+        # OFF BY DEFAULT: Phase 4 is incomplete. Two known problems, see the
+        # README "Phase 4 (incomplete)" section:
+        #   1. Blocks are inserted only when a request finishes, so concurrent
+        #      requests sharing a prefix never reuse it -- the hit rate on the
+        #      shared_prefix workload is zero.
+        #   2. Repeating identical prompts on one engine produces different
+        #      output on the second run, which points at the cache serving KV
+        #      that does not match the tokens it is keyed on. Unresolved.
+        # Correctness outranks the feature, so the default stays off until (2)
+        # is understood.
+        enable_prefix_cache: bool = False,
     ) -> None:
         self.model = model
         self.device = torch.device(device)
@@ -58,16 +72,25 @@ class ContinuousBatchingEngine:
         )
         self.cache = PagedKVCache(self.cache_config, num_blocks, device=self.device)
         self.allocator = BlockAllocator(num_blocks)
+        self.prefix_cache = (
+            RadixPrefixCache(self.allocator, block_size) if enable_prefix_cache else None
+        )
         self.scheduler = Scheduler(
             self.allocator,
             block_size=block_size,
             config=scheduler_config,
             eos_token_id=eos_token_id,
+            prefix_cache=self.prefix_cache,
         )
 
     @property
     def stats(self) -> SchedulerStats:
         return self.scheduler.stats
+
+    @property
+    def cache_stats(self):
+        """Prefix-cache counters, or None when the cache is disabled."""
+        return self.prefix_cache.stats if self.prefix_cache else None
 
     def add_request(
         self, request_id: str, prompt_token_ids: list[int], max_new_tokens: int
@@ -149,6 +172,7 @@ class ContinuousBatchingEngine:
                         first_token_time=request.first_token_time,
                         finish_time=request.finish_time,
                         num_preemptions=request.num_preemptions,
+                        num_cached_tokens=request.num_cached_tokens,
                     )
                 )
             iterations += 1
