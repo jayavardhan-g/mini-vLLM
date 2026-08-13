@@ -44,8 +44,8 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 0 | Setup, repo scaffold, naive HF `generate()` baseline | ✅ done |
 | 1 | Paged KV-cache memory manager (block table + allocator) | ✅ done |
 | 2 | Naive paged attention (correctness vs. unpaged baseline) | ✅ done |
-| 3 | Continuous-batching scheduler | ⬜ next |
-| 4 | Radix-tree prefix cache with refcounted eviction | ⬜ |
+| 3 | Continuous-batching scheduler | ✅ done |
+| 4 | Radix-tree prefix cache with refcounted eviction | ⬜ next |
 | 5 | Fused Triton paged-attention kernel | ⬜ |
 | 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
 
@@ -200,8 +200,25 @@ misses:
   difference is an indexing bug rather than float noise. The pool is
   deliberately fragmented first: with contiguous blocks, an off-by-one in the
   indirection is invisible.
-* **Model level** — greedy token ids identical to HuggingFace's, for single
+* **Model level** — greedy token ids against HuggingFace's, for single
   sequences, ragged batches, and a fragmented pool.
+
+On that second point, exact token equality turns out not to be assertable in
+general, and pretending otherwise would make the suite flaky rather than
+strict. With logits around 20 in bfloat16, the top two candidates are often
+separated by less than the arithmetic noise between two orderings of the same
+computation. A measured case (`"Once upon a time"`, token 11):
+
+| | top-1 | top-2 | gap |
+|---|---|---|---|
+| HF | `' T'` 20.000 | `' the'` 19.875 | **0.125** |
+| ours | `' T'` 20.125 | `' the'` 19.875 | 0.250 |
+
+Max logit deviation across the vocabulary is 0.156 — larger than HF's own
+top-2 gap — so the argmax flips depending on whether the KV was built in one
+prefill or across eleven decode steps. Both answers are equally defensible.
+`tests/greedy_compare.py` therefore fails on *confident* disagreement, which is
+what a genuine bug looks like, and accepts only measured near-ties.
 
 ### The bug this phase actually found
 
@@ -215,6 +232,66 @@ against HF's own rotary module caught it, at 74.8% of cos/sin values wrong.
 defaulting**. A wrong hyperparameter yields plausible output, which is far
 harder to notice than a crash — so guessing is the wrong behaviour here.
 
+## Phase 3: continuous batching
+
+The baseline forms a batch and runs it until its slowest member finishes. A
+request that needs 10 tokens sits idle holding memory beside one that needs
+500, and nothing new starts until the batch drains.
+
+`scheduler.py` re-decides every forward pass instead: finished requests leave
+immediately, new ones join as soon as blocks are free, and a prefill rides
+along with other sequences' decode steps in one ragged pass. It is pure Python
+— no torch — so the cases that matter (exhaustion, preemption, starvation) are
+testable without a GPU, and 38 scheduler tests run in 1.2 s.
+
+**Admission is coupled to memory layout**, which is what separates this from a
+generic OS scheduler. A request does not run because a slot is free; it runs
+because the block pool can supply the blocks its KV will need.
+
+Measured against the static-batch runner, same model and same paged attention,
+so only scheduling differs (32 requests, output lengths 19–96):
+
+| | static | continuous |
+|---|---|---|
+| wall time | 17.18 s | **9.39 s** |
+| request throughput | 1.86 req/s | **3.41 req/s** (1.83×) |
+| output throughput | 123.1 tok/s | 225.3 tok/s |
+| peak blocks | **77** | 175 |
+| max concurrent | 8 | 32 |
+
+The win comes from output-length *variance* — with uniform lengths static
+batching wastes nothing, the same lesson the Phase 1 fragmentation numbers
+taught.
+
+**Peak memory goes up, not down**, and that is worth stating plainly because
+the naive expectation is the opposite. Blocks are returned the instant a
+request finishes, so per-request efficiency does improve — but continuous
+batching keeps all 32 requests resident where static holds 8, so it buys 4×
+the concurrency for roughly 2× the blocks. Trading memory for throughput is
+the intended bargain, and `max_num_seqs` is the dial that sets the exchange
+rate.
+
+### Preemption is by recompute
+
+When the pool is exhausted, the most recently admitted request is preempted:
+its blocks are freed and it returns to the queue, keeping FCFS order so the
+oldest requests still finish. It re-enters as a prefill of its prompt *plus
+everything it had already generated*, which reproduces the same next token it
+would have sampled had it never been preempted.
+
+Two things this phase had to get right, both caught by tests rather than
+reasoning:
+
+* **A request that can never fit is rejected at submission.** Previously it was
+  accepted and then failed admission every iteration with nothing to preempt to
+  help it — an apparent hang rather than an error.
+* **Preemption is output-neutral only up to near-ties.** It changes the
+  *accumulation order*: an untouched request builds KV one decode step at a
+  time, a preempted one rebuilds it in a single bulk prefill. Arithmetically
+  equivalent, not bitwise identical in bfloat16, so a genuine tie can resolve
+  either way. The tests assert no divergence *where the model was confident*,
+  which is what a real bug would look like.
+
 ## Layout
 
 ```
@@ -227,12 +304,15 @@ src/mini_vllm/
     block_table.py      per-sequence logical -> physical mapping
     kv_cache.py         the paged K/V tensors, plus capacity planning
     paged_attention.py  attention gathering scattered blocks (+ dense reference)
+    scheduler.py        continuous batching policy (no torch, exhaustively tested)
+    engine.py           scheduler + paged model, one iteration loop
     model/
         llama.py        our Llama forward over the paged cache
-        runner.py       greedy generation, static batch (Phase 3 replaces the loop)
+        runner.py       greedy generation, static batch (the Phase 3 comparison point)
 benchmarks/
     baseline_hf.py      Phase 0 naive HuggingFace generate() baseline
     fragmentation.py    Phase 1 naive-padding vs paged allocation
+    continuous_batching.py  Phase 3 static vs continuous scheduling
 scripts/env.sh          storage layout for this host (source before running)
 tests/                  pytest suite (CPU-only unless marked `gpu`)
 ```

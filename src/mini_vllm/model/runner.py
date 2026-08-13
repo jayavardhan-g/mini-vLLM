@@ -66,6 +66,12 @@ class PagedRunner:
         )
         self.cache = PagedKVCache(self.cache_config, num_blocks, device=self.device)
         self.allocator = BlockAllocator(num_blocks)
+        # Sampled during generation: blocks are released before `generate`
+        # returns, so peak usage cannot be observed from outside afterwards.
+        self.peak_blocks = 0
+
+    def _record_peak(self) -> None:
+        self.peak_blocks = max(self.peak_blocks, self.allocator.num_allocated_blocks)
 
     # -- helpers -----------------------------------------------------------
 
@@ -138,6 +144,7 @@ class PagedRunner:
                 positions.append(list(range(n)))
                 slots.append(seq.table.slot_mapping())
 
+            self._record_peak()
             logits = self._run_step(sequences, token_ids, positions, slots)
             self._append_sampled(sequences, logits, ignore_eos)
 
@@ -153,6 +160,7 @@ class PagedRunner:
                     positions.append([seq.num_tokens - 1])
                     slots.append([seq.table.slot_index(seq.num_tokens - 1)])
 
+                self._record_peak()
                 logits = self._run_step(active, token_ids, positions, slots)
                 self._append_sampled(active, logits, ignore_eos)
 

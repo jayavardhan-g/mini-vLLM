@@ -21,6 +21,8 @@ from __future__ import annotations
 import pytest
 import torch
 
+from greedy_compare import assert_greedy_agrees
+
 from mini_vllm.block_allocator import BlockAllocator
 from mini_vllm.constants import DEFAULT_BLOCK_SIZE, DEFAULT_MODEL
 from mini_vllm.model import PagedLlama, PagedRunner, RMSNorm
@@ -206,6 +208,24 @@ class TestLogitsMatchHF:
 
 
 class TestGreedyGenerationMatchesHF:
+    """Greedy agreement with HF, tolerating measured bfloat16 near-ties.
+
+    Exact token equality is not assertable in general here: with logits near 20,
+    the top two candidates are often separated by less than the deviation
+    between two orderings of the same arithmetic, so the argmax flips on a coin
+    toss. `assert_greedy_agrees` fails on confident disagreement, which is what
+    a real bug looks like, and accepts only genuine ties.
+    """
+
+    def _logits_fn(self, hf_model):
+        device = next(hf_model.parameters()).device
+
+        def fn(context):
+            with torch.inference_mode():
+                return hf_model(torch.tensor([context], device=device)).logits[0, -1]
+
+        return fn
+
     def _hf_generate(self, hf_model, tokenizer, prompts, max_new_tokens):
         device = next(hf_model.parameters()).device
         outputs = []
@@ -227,7 +247,8 @@ class TestGreedyGenerationMatchesHF:
         ids = tokenizer(PROMPT)["input_ids"]
         ours = runner.generate([ids], max_new_tokens=24)[0]
         theirs = self._hf_generate(hf_model, tokenizer, [PROMPT], 24)[0]
-        assert ours == theirs
+        assert_greedy_agrees(ours, theirs, self._logits_fn(hf_model), ids,
+                             label="single sequence")
 
     def test_batch_tokens_identical(self, hf_model, paged, tokenizer):
         """Sequences of different lengths in one ragged batch."""
@@ -237,8 +258,10 @@ class TestGreedyGenerationMatchesHF:
             [tokenizer(p)["input_ids"] for p in prompts], max_new_tokens=16
         )
         theirs = self._hf_generate(hf_model, tokenizer, prompts, 16)
+        logits_fn = self._logits_fn(hf_model)
         for i, (a, b) in enumerate(zip(ours, theirs)):
-            assert a == b, f"sequence {i} diverged: {a} != {b}"
+            assert_greedy_agrees(a, b, logits_fn, tokenizer(prompts[i])["input_ids"],
+                                 label=f"sequence {i}")
 
     def test_fragmented_pool_tokens_identical(self, hf_model, paged, tokenizer):
         """Same output when every block a sequence gets is non-adjacent."""
@@ -246,7 +269,8 @@ class TestGreedyGenerationMatchesHF:
         ids = tokenizer(LONG_PROMPT)["input_ids"]
         ours = runner.generate([ids], max_new_tokens=16)[0]
         theirs = self._hf_generate(hf_model, tokenizer, [LONG_PROMPT], 16)[0]
-        assert ours == theirs
+        assert_greedy_agrees(ours, theirs, self._logits_fn(hf_model), ids,
+                             label="fragmented pool")
 
     def test_generation_crosses_block_boundaries(self, paged, tokenizer):
         """Decode must allocate new blocks mid-generation without corruption."""
