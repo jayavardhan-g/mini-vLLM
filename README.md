@@ -346,6 +346,15 @@ by a live sequence is structurally ineligible, not merely checked for.
    the kind Phase 3 documented. It points at the cache serving KV that does not
    correspond to the tokens it is keyed on. Unresolved.
 
+   **Hypothesis tested and rejected:** that `_finish` published a block whose
+   final token had no KV yet. `update()` sets `num_computed_tokens` *before*
+   appending the token it just sampled, so at finish exactly one trailing token
+   is uncomputed, and inserting the full token list would key a block on it.
+   That was a genuine defect and the fix is kept — insertion now truncates to
+   `num_computed_tokens` — but it is **not** the cause: the test still fails
+   with it in place. Look elsewhere, most likely at `_reuse_cached_prefix` and
+   the positions `_prepare` derives after `adopt_blocks`.
+
 Both are marked `xfail(strict=True)` in `tests/test_prefix_cache_engine.py`, so
 the suite stays green while the failures remain visible and will fail loudly
 the moment they start passing. The correct-but-slower path is the default until

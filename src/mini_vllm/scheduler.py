@@ -480,7 +480,18 @@ class Scheduler:
             # so the blocks survive the release below instead of being handed
             # straight back to the pool.
             if self.prefix_cache is not None:
-                self.prefix_cache.insert(request.all_token_ids, request.table.block_ids)
+                # Only tokens whose KV was actually written may be cached.
+                # `update` sets num_computed_tokens *before* appending the token
+                # it just sampled, so at this point exactly one trailing token
+                # has no KV in the cache. Publishing the full token list would
+                # key a block on a token whose KV slot was never filled, and a
+                # later request matching that block would read uninitialised
+                # memory as if it were valid KV -- reusing correctly and
+                # producing a completely wrong continuation.
+                computed = request.num_computed_tokens
+                self.prefix_cache.insert(
+                    request.all_token_ids[:computed], request.table.block_ids
+                )
             request.table.free()  # blocks go back immediately, not at batch end
         if request in self.running:
             self.running.remove(request)
