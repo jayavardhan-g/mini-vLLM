@@ -30,6 +30,29 @@ pip install -e ".[dev]"
 
 Triton ships bundled with the PyTorch Linux wheels — it is not installed separately.
 
+## Where things live
+
+The repo stays on `/data` (it is small and belongs in the project tree);
+everything bulky or transient goes to warm storage. `scripts/env.sh` sets this
+up — source it before installing packages or running benchmarks:
+
+```bash
+source scripts/env.sh
+```
+
+| | location | size |
+|---|---|---|
+| repo source, tests, `results/` JSON | `/data/.../vLLMmini` | ~600 KB |
+| conda env | warm storage | 7.1 GB |
+| pip cache (`PIP_CACHE_DIR`) | warm storage | 13 GB |
+| model weights (`HF_HOME`) | warm storage | ~2.5 GB |
+| build scratch (`TMPDIR`) | warm storage | transient |
+| profiles, large run artifacts (`MINI_VLLM_ARTIFACTS`) | warm storage | Phase 5 |
+| Triton kernel cache | `/data` — **intentionally local** | 1.4 MB |
+
+The Triton cache is the one deliberate exception: many small files read on
+every kernel launch, which suits local disk better than NFS.
+
 ## Machine gotchas
 
 Two host-specific constraints that will otherwise bite you, both discovered the

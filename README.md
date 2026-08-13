@@ -77,6 +77,9 @@ Environment setup, including two host-specific gotchas, is in
 [SETUP.md](SETUP.md).
 
 ```bash
+# Sends build scratch and large artifacts to warm storage; required on this host
+source scripts/env.sh
+
 # CPU-only unit tests
 pytest
 
