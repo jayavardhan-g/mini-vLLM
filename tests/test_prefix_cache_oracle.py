@@ -170,9 +170,9 @@ class TestAdmissionIsAtomic:
     This is the bug that kept Phase 4 disabled. `_reuse_cached_prefix` took
     block references and set `num_computed_tokens` *before* the watermark check
     that could still refuse the request. A refused request then carried a
-    computed-token count that no block table of its backed, and its next
-    admission built a fresh table whose logical positions addressed entirely
-    different blocks.
+    computed-token count its block table did not hold, and its next admission
+    built a fresh table whose logical positions addressed entirely different
+    blocks.
     """
 
     def _cache_a_prefix(self, engine, tokens):

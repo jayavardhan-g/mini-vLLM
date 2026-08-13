@@ -325,40 +325,106 @@ tree holds one reference per cached block, sequences take another on reuse, and
 eviction only ever considers blocks whose count is exactly 1 — so a block in use
 by a live sequence is structurally ineligible, not merely checked for.
 
-**`enable_prefix_cache` defaults to `False`.** Two problems remain:
+**`enable_prefix_cache` still defaults to `False`**, for one remaining reason:
 
 1. **Blocks are inserted only when a request finishes.** Continuous batching
    admits every queued request in the first iteration, so requests sharing a
    prefix are all in flight before anything is cached, and the hit rate on the
    `shared_prefix` workload is zero. The fix is to insert blocks as they become
    full during prefill and decode, rather than at completion. This is a design
-   gap, not a defect.
+   gap, not a defect, and it is still marked `xfail(strict=True)`.
 
-2. **Open correctness bug.** Running identical prompts twice on the same engine
-   produces different output on the second run, which *does* hit the cache:
+### The correctness bug: admission mutated requests it then refused
 
-   ```
-   run 1: [4703, 82475, 14236,   304,  5942, 527]
-   run 2: [5810,   374,   459, 24131,   315, 1493]
-   ```
+`_reuse_cached_prefix` took block references, seeded the block table and set
+`num_computed_tokens` **before** the watermark check that could still refuse
+the admission. A refused request was left half-admitted:
 
-   The continuations diverge completely, so this is not a bfloat16 near-tie of
-   the kind Phase 3 documented. It points at the cache serving KV that does not
-   correspond to the tokens it is keyed on. Unresolved.
+* the references it took were never released, so those blocks could never be
+  evicted — the pool leaked capacity on every deferral;
+* `num_computed_tokens` claimed a prefix that its block table did not hold, so
+  its *next* admission built a fresh table and the positions `_prepare` derived
+  from that stale count addressed entirely different blocks.
 
-   **Hypothesis tested and rejected:** that `_finish` published a block whose
-   final token had no KV yet. `update()` sets `num_computed_tokens` *before*
-   appending the token it just sampled, so at finish exactly one trailing token
-   is uncomputed, and inserting the full token list would key a block on it.
-   That was a genuine defect and the fix is kept — insertion now truncates to
-   `num_computed_tokens` — but it is **not** the cause: the test still fails
-   with it in place. Look elsewhere, most likely at `_reuse_cached_prefix` and
-   the positions `_prepare` derives after `adopt_blocks`.
+Which is, precisely, "the cache serving KV that does not correspond to the
+tokens it is keyed on" — just reached through the scheduler rather than the
+tree. Admission is now decide-then-commit: `_match_cached_prefix` probes
+without recording or acquiring anything, `_blocks_to_admit` prices the
+admission, and `_adopt_cached_prefix` runs only once nothing can refuse the
+request. `match(record_stats=False)` already existed for exactly this purpose;
+the old code simply did not use it.
 
-Both are marked `xfail(strict=True)` in `tests/test_prefix_cache_engine.py`, so
-the suite stays green while the failures remain visible and will fail loudly
-the moment they start passing. The correct-but-slower path is the default until
-(2) is understood — a cache that is fast and wrong is worse than no cache.
+Probing before committing means the match is no longer pinned when eviction
+runs, so eviction can reclaim the prefix the pending request matched and
+*raise* what it needs — freeing one block can cost it two. Evict-and-rematch
+therefore loops until the request fits or the cache is exhausted; a single pass
+wedged the scheduler into admitting nothing while requests waited.
+
+### It was found on CPU, in under a second
+
+The GPU test that exhibited the bug takes ten minutes, needs weights, and
+answers in bfloat16 — where a wrong answer and a rounding difference look
+alike. That is the wrong instrument for a memory-addressing bug, and it never
+even reached this one: it runs 2 requests against 2048 blocks, so no admission
+is ever refused.
+
+`tests/test_prefix_cache_oracle.py` replaces the model with arithmetic that has
+no tolerance at all, while driving the real scheduler, block table, allocator
+and radix tree. Each token's KV is a hash chain over its whole prefix, and the
+fake model reads `h(start-1)` back *through the block table* — the exact read a
+cache hit is supposed to make valid. Serving a block that does not match its
+key is then detectable exactly, at the logical position where it happens. It is
+torch-free, so it runs in the normal CPU suite.
+
+| | crashes | wrong outputs |
+|---|---|---|
+| 20k randomised seeds, cache off | 0 | 0 |
+| 20k seeds, cache on — before | 38 | 0 |
+| 20k seeds, cache on — after | **0** | **0** |
+
+Those seeds cover 5.0M reused tokens, 298k evictions, and 3558 seeds that
+preempt. `tests/test_prefix_cache_partial_prefill.py` covers what the oracle
+cannot reach — the multi-token partial prefill (`query_len` 6 over a 70-token
+context) that only a cache hit produces — against a tiny random-weight Llama in
+float32, on CPU.
+
+### The recorded symptom was a near-tie after all
+
+The README previously recorded these two runs of the same prompt and argued
+that continuations diverging *completely* ruled out a bfloat16 tie:
+
+```
+run 1: [4703, 82475, 14236,   304,  5942, 527]
+run 2: [5810,   374,   459, 24131,   315, 1493]
+```
+
+That inference was wrong. A single flipped argmax at output token 0 cascades
+into every token after it, so "diverges completely" does not distinguish a
+wrong block from a coin flip. Measured on sequence 1 of that workload:
+
+| | |
+|---|---|
+| run 1 top-2 logit gap | **0.1250** |
+| max \|run 1 − run 2\| across all 128256 logits | **0.1250** |
+| top-5 sets | identical; only the top two swap |
+
+The deviation between the two runs is the entire gap between the two
+candidates — one bfloat16 ulp at that magnitude — because a cache hit computes
+the post-prefix tokens in a 6-token pass over a 128-token cached context rather
+than inside one 134-token prefill. Same lesson as Phase 3's preemption note:
+accumulation order changes, arithmetic does not.
+
+So `test_repeated_runs_are_stable` now asserts through `assert_greedy_agrees`,
+like Phase 2 and Phase 3 do, and is no longer `xfail`. Exact-equality testing
+lives on CPU against the oracle, where exactness is actually available.
+
+**Note this cuts both ways.** The real defects were found by a test the project
+did not have, and the test that was failing was failing for a reason unrelated
+to them. A red test is evidence that something is wrong, not evidence about
+what.
+
+The default stays `False` until gap (1) is closed — a cache that never hits on
+the workload it exists for is not worth turning on.
 
 ## Layout
 
@@ -372,6 +438,7 @@ src/mini_vllm/
     block_table.py      per-sequence logical -> physical mapping
     kv_cache.py         the paged K/V tensors, plus capacity planning
     paged_attention.py  attention gathering scattered blocks (+ dense reference)
+    prefix_cache.py     radix tree over KV blocks, refcounted with LRU eviction
     scheduler.py        continuous batching policy (no torch, exhaustively tested)
     engine.py           scheduler + paged model, one iteration loop
     model/

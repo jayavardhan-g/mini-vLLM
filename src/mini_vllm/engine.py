@@ -51,16 +51,18 @@ class ContinuousBatchingEngine:
         dtype: torch.dtype = torch.bfloat16,
         scheduler_config: SchedulerConfig | None = None,
         eos_token_id: int | None = None,
-        # OFF BY DEFAULT: Phase 4 is incomplete. Two known problems, see the
-        # README "Phase 4 (incomplete)" section:
-        #   1. Blocks are inserted only when a request finishes, so concurrent
-        #      requests sharing a prefix never reuse it -- the hit rate on the
-        #      shared_prefix workload is zero.
-        #   2. Repeating identical prompts on one engine produces different
-        #      output on the second run, which points at the cache serving KV
-        #      that does not match the tokens it is keyed on. Unresolved.
-        # Correctness outranks the feature, so the default stays off until (2)
-        # is understood.
+        # OFF BY DEFAULT: Phase 4 is incomplete. One known problem left, see the
+        # README "Phase 4 (incomplete)" section: blocks are inserted only when a
+        # request finishes, and continuous batching admits every queued request
+        # in the first iteration, so requests sharing a prefix are all in flight
+        # before anything is cached and the hit rate on the shared_prefix
+        # workload is zero. Turning this on would cost memory and buy nothing
+        # until blocks are inserted as they fill.
+        #
+        # The correctness bug that previously kept it off is fixed: admission
+        # used to take block references and set num_computed_tokens before the
+        # watermark check that could still refuse the request. See `Scheduler.
+        # _schedule_waiting` and tests/test_prefix_cache_oracle.py.
         enable_prefix_cache: bool = False,
     ) -> None:
         self.model = model
