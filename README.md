@@ -43,8 +43,8 @@ Client → HTTP front-end (FastAPI/asyncio)
 |---|---|---|
 | 0 | Setup, repo scaffold, naive HF `generate()` baseline | ✅ done |
 | 1 | Paged KV-cache memory manager (block table + allocator) | ✅ done |
-| 2 | Naive paged attention (correctness vs. unpaged baseline) | ⬜ next |
-| 3 | Continuous-batching scheduler | ⬜ |
+| 2 | Naive paged attention (correctness vs. unpaged baseline) | ✅ done |
+| 3 | Continuous-batching scheduler | ⬜ next |
 | 4 | Radix-tree prefix cache with refcounted eviction | ⬜ |
 | 5 | Fused Triton paged-attention kernel | ⬜ |
 | 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
@@ -177,6 +177,44 @@ sequence regardless of sequence length, because only a sequence's final block
 can be partial. The baseline's waste, by contrast, grows with how uneven the
 batch is.
 
+## Phase 2: attention over scattered blocks
+
+`paged_attention.py` computes attention where KV lives in non-contiguous
+blocks, so every read goes through the block table's indirection instead of
+walking a contiguous tensor. It is deliberately unoptimised — plain PyTorch
+indexing, one sequence at a time — because its job is to be *obviously correct*
+and give Phase 5's fused Triton kernel something trustworthy to be checked
+against.
+
+`model/llama.py` re-implements Llama's forward pass over that cache, reusing
+HF's loaded weights so there is no checkpoint conversion to get wrong. Tokens
+are flattened and ragged (`[total_tokens]`, not `[batch, seq_len]`), so no
+padding exists anywhere — and Phase 3's scheduler gets the iteration-level
+control that `generate()` does not expose.
+
+Correctness is established at two levels, since each catches what the other
+misses:
+
+* **Tensor level** — paged output vs a dense reference on identical data, at
+  near-exact tolerance. Both paths share the same attention core, so any
+  difference is an indexing bug rather than float noise. The pool is
+  deliberately fragmented first: with contiguous blocks, an off-by-one in the
+  indirection is invisible.
+* **Model level** — greedy token ids identical to HuggingFace's, for single
+  sequences, ragged batches, and a fragmented pool.
+
+### The bug this phase actually found
+
+`config.rope_theta` does not exist in transformers 5.x — RoPE settings moved
+into `config.rope_parameters`. Reading it with a `getattr` default silently
+supplied **10000 instead of Llama 3.2's 500000**, a 50x error in the base
+frequency. Short prompts still produced fluent output; only a direct comparison
+against HF's own rotary module caught it, at 74.8% of cos/sin values wrong.
+
+`resolve_rope_config` now handles both config layouts and **raises rather than
+defaulting**. A wrong hyperparameter yields plausible output, which is far
+harder to notice than a crash — so guessing is the wrong behaviour here.
+
 ## Layout
 
 ```
@@ -188,6 +226,10 @@ src/mini_vllm/
     block_allocator.py  refcounted physical block pool
     block_table.py      per-sequence logical -> physical mapping
     kv_cache.py         the paged K/V tensors, plus capacity planning
+    paged_attention.py  attention gathering scattered blocks (+ dense reference)
+    model/
+        llama.py        our Llama forward over the paged cache
+        runner.py       greedy generation, static batch (Phase 3 replaces the loop)
 benchmarks/
     baseline_hf.py      Phase 0 naive HuggingFace generate() baseline
     fragmentation.py    Phase 1 naive-padding vs paged allocation

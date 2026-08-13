@@ -90,6 +90,26 @@ hard way during Phase 0 setup:
    at the default, every speedup this project reports would really be a
    measurement of this misconfiguration.
 
+## transformers 5.x differences worth knowing
+
+This project pins no transformers version, and 5.x moved things that 4.x code
+reads directly. Found the hard way in Phase 2:
+
+* **`config.rope_theta` no longer exists.** RoPE settings are consolidated into
+  `config.rope_parameters`, a dict that contains `rope_theta` alongside the
+  scaling fields. `config.rope_scaling` still works as an alias returning the
+  same dict. Reading the old attribute with a `getattr` default silently
+  yielded 10000 instead of Llama 3.2's 500000 — a 50x error in the base
+  frequency, which leaves short prompts looking correct while long contexts
+  degrade. `mini_vllm.model.llama.resolve_rope_config` handles both layouts and
+  **raises rather than defaulting**, on purpose.
+
+* **`from_pretrained` takes `dtype=`, not `torch_dtype=`.**
+
+The general lesson: when reading model config fields, prefer raising over
+defaulting. A wrong hyperparameter produces plausible output, which is far
+harder to notice than a crash.
+
 ## Model weights
 
 Phase 0 develops against `meta-llama/Llama-3.2-1B-Instruct` (gated). The host's
