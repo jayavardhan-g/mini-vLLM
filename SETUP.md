@@ -62,7 +62,7 @@ hard way during Phase 0 setup:
    A 33× difference on decode and none on prefill: single-token decode is a
    chain of tiny CPU-side ops, and opening an OpenMP region across 112
    contended threads costs far more than the work. Everything in this project
-   calls `minivllm.runtime.configure_torch_runtime()` (default 8 threads) so
+   calls `mini_vllm.runtime.configure_torch_runtime()` (default 8 threads) so
    the baseline and later phases are measured under identical conditions. Left
    at the default, every speedup this project reports would really be a
    measurement of this misconfiguration.

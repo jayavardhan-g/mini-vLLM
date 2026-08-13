@@ -7,9 +7,7 @@ Phase 4 "cache hit rate" number would be measuring the workload, not the cache.
 
 from __future__ import annotations
 
-import os
-
-from minivllm.workloads import WORKLOADS, independent_prompts, shared_prefix_prompts
+from mini_vllm.workloads import WORKLOADS, independent_prompts, shared_prefix_prompts
 
 
 def common_prefix_len(a: str, b: str) -> int:

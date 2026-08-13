@@ -37,10 +37,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, LogitsProcessor
 # Allow running as a plain script without installing the package.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from minivllm.constants import DEFAULT_DTYPE, DEFAULT_MODEL  # noqa: E402
-from minivllm.metrics import RequestMetrics, RunMetrics  # noqa: E402
-from minivllm.runtime import DEFAULT_TORCH_THREADS, configure_torch_runtime  # noqa: E402
-from minivllm.workloads import WORKLOADS  # noqa: E402
+from mini_vllm.constants import DEFAULT_DTYPE, DEFAULT_MODEL  # noqa: E402
+from mini_vllm.metrics import RequestMetrics, RunMetrics  # noqa: E402
+from mini_vllm.runtime import DEFAULT_TORCH_THREADS, configure_torch_runtime  # noqa: E402
+from mini_vllm.workloads import WORKLOADS  # noqa: E402
 
 DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 
@@ -79,7 +79,7 @@ def kv_bytes_per_token(config, dtype: torch.dtype) -> int:
 
 def run_baseline(args: argparse.Namespace) -> RunMetrics:
     torch_dtype = DTYPES[args.dtype]
-    # Must happen before any generation. See minivllm.runtime: the thread count
+    # Must happen before any generation. See mini_vllm.runtime: the thread count
     # is worth 33x on decode and the cuDNN SDPA backend costs ~12s per new
     # shape. Left at their defaults, every later phase's "speedup" would really
     # be a measurement of this misconfiguration.
@@ -227,7 +227,7 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--attn-impl", default="sdpa", choices=["sdpa", "eager"])
     p.add_argument("--torch-threads", type=int, default=DEFAULT_TORCH_THREADS,
-                   help="CPU threads for torch; the default matters a lot (see minivllm.runtime)")
+                   help="CPU threads for torch; the default matters a lot (see mini_vllm.runtime)")
     p.add_argument("--keep-cudnn-sdp", action="store_true",
                    help="keep the cuDNN SDPA backend (~12s host-side cost per new shape)")
     # On by default so throughput is not confounded by requests that emit EOS

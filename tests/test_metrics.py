@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from minivllm.metrics import RequestMetrics, RunMetrics
+from mini_vllm.metrics import RequestMetrics, RunMetrics
 
 
 def make_request(rid: str = "r0", *, arrival=0.0, first=1.0, finish=3.0,

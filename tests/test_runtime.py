@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import torch
 
-from minivllm.runtime import DEFAULT_TORCH_THREADS, configure_torch_runtime
+from mini_vllm.runtime import DEFAULT_TORCH_THREADS, configure_torch_runtime
 
 
 def test_default_is_inside_the_measured_flat_region():

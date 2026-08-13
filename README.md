@@ -1,4 +1,4 @@
-# minivllm
+# mini_vllm
 
 A from-scratch LLM inference server with **block-based paged KV-cache memory
 management**, **continuous batching**, **radix-tree prefix sharing** across
@@ -100,7 +100,7 @@ rest of the project fixes, so that later phases have something honest to beat:
    prefill it from scratch. Phase 4 fixes this.
 
 Decoding is greedy so later phases can be compared token-for-token, not just
-statistically. Metric definitions are shared (`src/minivllm/metrics.py`) so the
+statistically. Metric definitions are shared (`src/mini_vllm/metrics.py`) so the
 baseline and the finished server are measured identically.
 
 ### Baseline numbers
@@ -137,7 +137,7 @@ Two things to carry into later phases:
 ## Layout
 
 ```
-src/minivllm/
+src/mini_vllm/
     constants.py     model + dtype defaults
     metrics.py       TTFT / TPOT / throughput definitions, shared by all phases
     workloads.py     reproducible request generators (independent, shared-prefix)
