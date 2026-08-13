@@ -1,0 +1,31 @@
+{
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "block_size": 16,
+  "batch_size": 8,
+  "max_new_tokens": 128,
+  "kv_bytes_per_token": 32768,
+  "workloads": {
+    "independent": {
+      "num_requests": 32,
+      "prompt_tokens": 1500,
+      "naive_allocated_slots": 6728,
+      "naive_waste_frac": 0.16825208085612364,
+      "paged_allocated_slots": 5824,
+      "paged_waste_frac": 0.03914835164835162,
+      "paged_peak_blocks": 364,
+      "slots_saved": 904,
+      "kv_gb_saved": 0.027587890625
+    },
+    "shared_prefix": {
+      "num_requests": 32,
+      "prompt_tokens": 4363,
+      "naive_allocated_slots": 8528,
+      "naive_waste_frac": 0.008090994371482196,
+      "paged_allocated_slots": 8704,
+      "paged_waste_frac": 0.028147977941176516,
+      "paged_peak_blocks": 544,
+      "slots_saved": -176,
+      "kv_gb_saved": -0.00537109375
+    }
+  }
+}

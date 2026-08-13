@@ -42,8 +42,8 @@ Client → HTTP front-end (FastAPI/asyncio)
 | Phase | Description | State |
 |---|---|---|
 | 0 | Setup, repo scaffold, naive HF `generate()` baseline | ✅ done |
-| 1 | Paged KV-cache memory manager (block table + allocator) | ⬜ next |
-| 2 | Naive paged attention (correctness vs. unpaged baseline) | ⬜ |
+| 1 | Paged KV-cache memory manager (block table + allocator) | ✅ done |
+| 2 | Naive paged attention (correctness vs. unpaged baseline) | ⬜ next |
 | 3 | Continuous-batching scheduler | ⬜ |
 | 4 | Radix-tree prefix cache with refcounted eviction | ⬜ |
 | 5 | Fused Triton paged-attention kernel | ⬜ |
@@ -137,16 +137,62 @@ Two things to carry into later phases:
   baseline and server back-to-back and report repeated runs, not a single
   measurement of each.
 
+## Phase 1: paged memory manager
+
+`BlockAllocator` owns a fixed pool of reference-counted physical blocks and
+hands out integer ids. `BlockTable` maps one sequence's logical token positions
+onto those ids — the direct analogue of an OS page table:
+
+```
+logical tokens   0 1 2 3 | 4 5 6 7 | 8 9
+                    |         |        |
+physical blocks    #17       #4       #23     (scattered across the pool)
+```
+
+Blocks are reference counted from the start even though nothing shares them
+yet. That is the mechanism Phase 4's prefix cache needs — a block must not
+return to the pool while any sequence still references it — and retrofitting it
+later would mean auditing every call site for use-after-free.
+
+`python benchmarks/fragmentation.py` compares allocation strategies on the same
+workload as the Phase 0 baseline (tokenizer only, no GPU):
+
+| workload | naive padding | paged (block 16) | |
+|---|---|---|---|
+| independent | 16.8% | **3.9%** | 4.3× better, 904 slots saved |
+| shared_prefix | 0.8% | **2.8%** | *worse* by 176 slots |
+
+The naive 16.8% matches what the Phase 0 baseline measured during real
+generation, which cross-checks the accounting against an actual run.
+
+**Paging loses on `shared_prefix`, and that is the expected result.** Those
+prompts are 132–139 tokens — near-uniform — so pad-to-longest wastes almost
+nothing and block rounding costs more than it recovers. Paging's win comes from
+length *variance*, which `independent` has and `shared_prefix` does not. That
+workload's payoff is Phase 4 instead: its 4363 prompt tokens are largely
+duplicated across requests and are currently prefilled from scratch every time.
+
+Internal fragmentation under paging is bounded by `block_size - 1` tokens per
+sequence regardless of sequence length, because only a sequence's final block
+can be partial. The baseline's waste, by contrast, grows with how uneven the
+batch is.
+
 ## Layout
 
 ```
 src/mini_vllm/
-    constants.py     model + dtype defaults
-    metrics.py       TTFT / TPOT / throughput definitions, shared by all phases
-    workloads.py     reproducible request generators (independent, shared-prefix)
+    constants.py        model, dtype and block-size defaults
+    runtime.py          settings that must be identical across phases
+    metrics.py          TTFT / TPOT / throughput definitions, shared by all phases
+    workloads.py        reproducible request generators (independent, shared-prefix)
+    block_allocator.py  refcounted physical block pool
+    block_table.py      per-sequence logical -> physical mapping
+    kv_cache.py         the paged K/V tensors, plus capacity planning
 benchmarks/
-    baseline_hf.py   Phase 0 naive HuggingFace generate() baseline
-tests/               pytest suite (CPU-only unless marked `gpu`)
+    baseline_hf.py      Phase 0 naive HuggingFace generate() baseline
+    fragmentation.py    Phase 1 naive-padding vs paged allocation
+scripts/env.sh          storage layout for this host (source before running)
+tests/                  pytest suite (CPU-only unless marked `gpu`)
 ```
 
 ## License
