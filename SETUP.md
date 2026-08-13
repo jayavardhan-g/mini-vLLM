@@ -48,6 +48,25 @@ hard way during Phase 0 setup:
    already points. Project *source* stays on `/data`; only the env, caches, and
    large run artifacts go to warm storage.
 
+3. **PyTorch's default thread count is catastrophic for decode here.** This box
+   has 224 cores, so torch defaults `num_threads` to 112. Measured on
+   Llama-3.2-1B / H200:
+
+   | threads | prefill (387 tok) | decode |
+   |---|---|---|
+   | 112 (default) | 10.47 ms | **315.27 ms/step** |
+   | 16 | 10.49 ms | 9.63 ms/step |
+   | 8 | 10.49 ms | 9.65 ms/step |
+   | 1 | 10.55 ms | 9.54 ms/step |
+
+   A 33× difference on decode and none on prefill: single-token decode is a
+   chain of tiny CPU-side ops, and opening an OpenMP region across 112
+   contended threads costs far more than the work. Everything in this project
+   calls `minivllm.runtime.configure_torch_runtime()` (default 8 threads) so
+   the baseline and later phases are measured under identical conditions. Left
+   at the default, every speedup this project reports would really be a
+   measurement of this misconfiguration.
+
 ## Model weights
 
 Phase 0 develops against `meta-llama/Llama-3.2-1B-Instruct` (gated). The host's

@@ -103,6 +103,37 @@ Decoding is greedy so later phases can be compared token-for-token, not just
 statistically. Metric definitions are shared (`src/minivllm/metrics.py`) so the
 baseline and the finished server are measured identically.
 
+### Baseline numbers
+
+Llama-3.2-1B-Instruct, bfloat16, 1× H200, 32 requests × 128 output tokens,
+static batch size 8:
+
+| | independent | shared_prefix |
+|---|---|---|
+| output throughput | 647 tok/s | 656 tok/s |
+| TTFT p50 | 30.1 ms | 18.6 ms |
+| TPOT p50 / p99 | 11.9 / 11.9 ms | 11.6 / 11.8 ms |
+| latency p50 | 1537 ms | 1506 ms |
+| peak GPU memory | 2.42 GiB | 2.44 GiB |
+| **KV padding waste** | **16.8%** | 0.8% |
+
+Two things to carry into later phases:
+
+* **16.8% of allocated KV slots on the `independent` workload hold nothing.**
+  That is pure internal fragmentation from padding every sequence to its
+  batch's longest prompt, and it is the number the Phase 1 paged allocator
+  exists to drive toward zero. It is only 0.8% on `shared_prefix` because those
+  prompts are near-uniform in length — that workload's win comes from *reuse*
+  (Phase 4), not padding, and its ~4.4k prompt tokens are currently prefilled
+  from scratch on every request.
+
+* **Baseline throughput varies with machine load.** Repeat runs of the same
+  command produced 647 and 1001 tok/s at host load averages of 7.7 and 6.0.
+  At this model size decode is bound by host-side kernel launches, so other
+  users' CPU activity moves the number by ~1.5x. Phase 6 must therefore run
+  baseline and server back-to-back and report repeated runs, not a single
+  measurement of each.
+
 ## Layout
 
 ```

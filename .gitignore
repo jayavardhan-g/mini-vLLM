@@ -53,3 +53,6 @@ profiles/
 .idea/
 .DS_Store
 *.swp
+
+# Benchmark result JSON is regenerated per run and machine-specific
+results/
