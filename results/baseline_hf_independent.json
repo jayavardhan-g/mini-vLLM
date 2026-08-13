@@ -1,0 +1,307 @@
+{
+  "summary": {
+    "name": "baseline-hf-independent",
+    "model": "meta-llama/Llama-3.2-1B-Instruct",
+    "dtype": "bfloat16",
+    "device": "NVIDIA H200",
+    "num_requests": 32,
+    "wall_time_s": 6.330728216096759,
+    "total_prompt_tokens": 1500,
+    "total_output_tokens": 4096,
+    "output_throughput_tok_s": 647.0029766220811,
+    "total_throughput_tok_s": 883.942543256144,
+    "request_throughput_req_s": 5.054710754860008,
+    "ttft_s": {
+      "mean": 0.07321487949229777,
+      "p50": 0.030090431566350162,
+      "p90": 0.21259084483608603,
+      "p99": 0.21259084483608603
+    },
+    "tpot_s": {
+      "mean": 0.011847347314891178,
+      "p50": 0.011865222952181956,
+      "p90": 0.011869744685529841,
+      "p99": 0.011869744685529841
+    },
+    "latency_s": {
+      "mean": 1.5778279884834774,
+      "p50": 1.5370251040440053,
+      "p90": 1.7199457047972828,
+      "p99": 1.7199457047972828
+    },
+    "peak_memory_gb": 2.418581962585449,
+    "batch_size": 8,
+    "attn_impl": "sdpa",
+    "workload": "independent",
+    "kv_bytes_per_token": 32768,
+    "kv_slots_useful": 5596,
+    "kv_slots_allocated": 6728,
+    "kv_padding_waste_frac": 0.16825208085612364,
+    "kv_wasted_gb": 0.0345458984375,
+    "torch_num_threads": 8,
+    "cudnn_sdp_disabled": true,
+    "torch_version": "2.11.0+cu128"
+  },
+  "environment": {
+    "python": "3.11.15",
+    "platform": "Linux-6.8.0-136-generic-x86_64-with-glibc2.39"
+  },
+  "requests": [
+    {
+      "request_id": "indep-0",
+      "prompt_tokens": 86,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-1",
+      "prompt_tokens": 55,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-2",
+      "prompt_tokens": 63,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-3",
+      "prompt_tokens": 31,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-4",
+      "prompt_tokens": 55,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-5",
+      "prompt_tokens": 15,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-6",
+      "prompt_tokens": 18,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-7",
+      "prompt_tokens": 55,
+      "output_tokens": 128,
+      "arrival": 1666320.606298976,
+      "finish": 1666322.326244681,
+      "first_token": 1666320.818889821
+    },
+    {
+      "request_id": "indep-8",
+      "prompt_tokens": 36,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-9",
+      "prompt_tokens": 101,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-10",
+      "prompt_tokens": 95,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-11",
+      "prompt_tokens": 67,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-12",
+      "prompt_tokens": 25,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-13",
+      "prompt_tokens": 59,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-14",
+      "prompt_tokens": 77,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-15",
+      "prompt_tokens": 16,
+      "output_tokens": 128,
+      "arrival": 1666322.330246586,
+      "finish": 1666323.866914754,
+      "first_token": 1666322.359457179
+    },
+    {
+      "request_id": "indep-16",
+      "prompt_tokens": 57,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-17",
+      "prompt_tokens": 27,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-18",
+      "prompt_tokens": 19,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-19",
+      "prompt_tokens": 27,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-20",
+      "prompt_tokens": 25,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-21",
+      "prompt_tokens": 40,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-22",
+      "prompt_tokens": 16,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-23",
+      "prompt_tokens": 27,
+      "output_tokens": 128,
+      "arrival": 1666323.87116148,
+      "finish": 1666325.40854352,
+      "first_token": 1666323.90213175
+    },
+    {
+      "request_id": "indep-24",
+      "prompt_tokens": 27,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-25",
+      "prompt_tokens": 36,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-26",
+      "prompt_tokens": 33,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-27",
+      "prompt_tokens": 85,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-28",
+      "prompt_tokens": 67,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-29",
+      "prompt_tokens": 62,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-30",
+      "prompt_tokens": 27,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    },
+    {
+      "request_id": "indep-31",
+      "prompt_tokens": 71,
+      "output_tokens": 128,
+      "arrival": 1666325.411846726,
+      "finish": 1666326.929162767,
+      "first_token": 1666325.431934536
+    }
+  ]
+}

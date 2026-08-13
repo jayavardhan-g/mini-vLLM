@@ -54,5 +54,5 @@ profiles/
 .DS_Store
 *.swp
 
-# Benchmark result JSON is regenerated per run and machine-specific
-results/
+# Benchmark result JSON is tracked (~216 bytes/request, ~4 MB for a full
+# Phase 6 sweep) because the raw numbers are the evidence behind the write-up.
