@@ -533,13 +533,46 @@ iteration, forever, with a completely free pool. It is now rejected at
 submission, the same way a request too large for the block pool already was —
 the precedent Phase 3 set for exactly this apparent-hang failure mode.
 
-Chunked prefill would lift the limit instead of rejecting, and remains a listed
-Phase 3 limitation rather than something quietly solved here. One corner is
-*not* closed: a request whose prompt fits the budget can still exceed it after
-preemption, since it re-enters needing prompt *plus* everything it generated.
-Rejecting on `prompt + max_new_tokens` would prevent that but would also refuse
-many requests that never get preempted, so the narrow check ships and the
-corner is recorded rather than papered over.
+Chunked prefill would lift the limit instead of rejecting, and remains an open
+limitation rather than something quietly solved here. One corner is *not*
+closed either: a request whose prompt fits the budget can still exceed it after
+preemption. Both are written up under "Known limitations" below, including why
+the narrow check is the one that ships.
+
+## Known limitations
+
+Collected here because they are referenced from several phase sections above
+and were otherwise only findable by reading all of them.
+
+**A preempted request can still exceed the token budget.** The submission check
+measures the *prompt*, but preemption is by recompute, so a request re-enters
+needing prompt *plus everything it had already generated*. A request that was
+accepted legitimately can therefore grow past `max_num_batched_tokens` and then
+fail admission every iteration — the same apparent-hang failure mode that
+rejecting over-long prompts was meant to close, reached by a different route.
+
+Two things bound how much this matters. It requires preemption to fire at all,
+which needs a pool exhausted by a workload whose requests generate enough to
+outgrow the budget; and the narrow fix, rejecting on
+`prompt + max_new_tokens`, would refuse a large number of requests that never
+get preempted, including several the current tests submit.
+
+**Deliberately not fixed yet.** Chunked prefill closes it properly — it is the
+same missing capability behind the over-long-prompt rejection — and is the
+right shape of fix rather than a second conservative rejection rule. It is
+deferred until after Phase 5 because the fused kernel changes the cost of a
+prefill chunk, and therefore changes what the chunk size should be. Recorded
+rather than papered over.
+
+**Prefills are not chunked.** The general form of the above: a prefill is
+all-or-nothing within one forward pass, so the largest schedulable prompt is
+`max_num_batched_tokens` and over-long prompts are rejected at submission
+instead of being split.
+
+**The decode hot path is still the naive Phase 2 gather**, which is why the
+server is currently slower than the baseline. See "Where performance actually
+stands" — this is Phase 5's job and the only one of these that is on the
+critical path.
 
 ## Layout
 
