@@ -1,0 +1,1317 @@
+{
+  "config": {
+    "model": "meta-llama/Llama-3.2-1B-Instruct",
+    "num_requests": 32,
+    "max_new_tokens": 128,
+    "batch_size": 8,
+    "num_blocks": 4096,
+    "workload": "independent",
+    "device": "cuda",
+    "seed": 0,
+    "repeats": 5,
+    "length_mode": "both",
+    "output": "results/serving.json"
+  },
+  "modes": {
+    "uniform": {
+      "length_mode": "uniform",
+      "lengths": [
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128,
+        128
+      ],
+      "ratios": [
+        3.7264247439927245,
+        3.8243890216788246,
+        3.8266553008528574,
+        3.8457152795126737,
+        3.797663355057762
+      ],
+      "median_ratio": 3.8243890216788246,
+      "representative_round": 1,
+      "hf": {
+        "summary": {
+          "name": "hf-static-batching",
+          "model": "meta-llama/Llama-3.2-1B-Instruct",
+          "dtype": "bfloat16",
+          "device": "NVIDIA H200",
+          "num_requests": 32,
+          "wall_time_s": 6.486288073007017,
+          "total_prompt_tokens": 1500,
+          "total_output_tokens": 4096,
+          "output_throughput_tok_s": 631.4859830302157,
+          "total_throughput_tok_s": 862.7430568938202,
+          "request_throughput_req_s": 4.93348424242356,
+          "ttft_s": {
+            "mean": 2.4485318599035963,
+            "p50": 2.4480876818997785,
+            "p90": 4.879326178925112,
+            "p99": 4.879326178925112
+          },
+          "tpot_s": {
+            "mean": 0.01262240688175359,
+            "p50": 0.01263826245196369,
+            "p90": 0.01265311464630654,
+            "p99": 0.01265311464630654
+          },
+          "latency_s": {
+            "mean": 4.051577533886302,
+            "p50": 4.048645625356585,
+            "p90": 6.4862717390060425,
+            "p99": 6.4862717390060425
+          },
+          "peak_memory_gb": 6.681152820587158,
+          "batch_size": 8,
+          "output_tokens_useful": 4096,
+          "output_tokens_computed": 4096,
+          "static_batch_waste_frac": 0.0
+        },
+        "environment": {
+          "python": "3.11.15",
+          "platform": "Linux-6.8.0-136-generic-x86_64-with-glibc2.39"
+        },
+        "requests": [
+          {
+            "request_id": "hf0",
+            "prompt_tokens": 86,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf1",
+            "prompt_tokens": 55,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf2",
+            "prompt_tokens": 63,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf3",
+            "prompt_tokens": 31,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf4",
+            "prompt_tokens": 55,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf5",
+            "prompt_tokens": 15,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf6",
+            "prompt_tokens": 18,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf7",
+            "prompt_tokens": 55,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812967.553564448,
+            "first_token": 1812965.949443199
+          },
+          {
+            "request_id": "hf8",
+            "prompt_tokens": 36,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf9",
+            "prompt_tokens": 101,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf10",
+            "prompt_tokens": 95,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf11",
+            "prompt_tokens": 67,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf12",
+            "prompt_tokens": 25,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf13",
+            "prompt_tokens": 59,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf14",
+            "prompt_tokens": 77,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf15",
+            "prompt_tokens": 16,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812969.167554166,
+            "first_token": 1812967.572435693
+          },
+          {
+            "request_id": "hf16",
+            "prompt_tokens": 57,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf17",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf18",
+            "prompt_tokens": 19,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf19",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf20",
+            "prompt_tokens": 25,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf21",
+            "prompt_tokens": 40,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf22",
+            "prompt_tokens": 16,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf23",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812970.791371689,
+            "first_token": 1812969.185374275
+          },
+          {
+            "request_id": "hf24",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf25",
+            "prompt_tokens": 36,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf26",
+            "prompt_tokens": 33,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf27",
+            "prompt_tokens": 85,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf28",
+            "prompt_tokens": 67,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf29",
+            "prompt_tokens": 62,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf30",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          },
+          {
+            "request_id": "hf31",
+            "prompt_tokens": 71,
+            "output_tokens": 128,
+            "arrival": 1812965.930817302,
+            "finish": 1812972.417089041,
+            "first_token": 1812970.810143481
+          }
+        ]
+      },
+      "ours": {
+        "summary": {
+          "name": "mini-vllm-server",
+          "model": "meta-llama/Llama-3.2-1B-Instruct",
+          "dtype": "bfloat16",
+          "device": "NVIDIA H200",
+          "num_requests": 32,
+          "wall_time_s": 1.6960324998944998,
+          "total_prompt_tokens": 1500,
+          "total_output_tokens": 4096,
+          "output_throughput_tok_s": 2415.0480608448174,
+          "total_throughput_tok_s": 3299.465075314355,
+          "request_throughput_req_s": 18.867562975350136,
+          "ttft_s": {
+            "mean": 0.173423196276417,
+            "p50": 0.1786151019623503,
+            "p90": 0.2521967829670757,
+            "p99": 0.2521967829670757
+          },
+          "tpot_s": {
+            "mean": 0.011937824537492665,
+            "p50": 0.011902515378626664,
+            "p90": 0.012437750072049813,
+            "p99": 0.01300269661390582
+          },
+          "latency_s": {
+            "mean": 1.6895269125379855,
+            "p50": 1.6902345550479367,
+            "p90": 1.6958414299879223,
+            "p99": 1.6958414299879223
+          },
+          "peak_memory_gb": 6.681152820587158,
+          "attention": "fused-triton",
+          "num_iterations": 130,
+          "num_preemptions": 0,
+          "max_running": 32,
+          "prefix_cache_hit_rate": 0.0898876404494382,
+          "prefix_cache_tokens_reused": 128,
+          "prefix_cache_query_tokens": 1424,
+          "prefix_cache_evictions": 0
+        },
+        "environment": {
+          "python": "3.11.15",
+          "platform": "Linux-6.8.0-136-generic-x86_64-with-glibc2.39"
+        },
+        "requests": [
+          {
+            "request_id": "r0",
+            "prompt_tokens": 86,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.907737986,
+            "first_token": 1812964.256395516
+          },
+          {
+            "request_id": "r1",
+            "prompt_tokens": 55,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.907737986,
+            "first_token": 1812964.256395516
+          },
+          {
+            "request_id": "r2",
+            "prompt_tokens": 63,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r3",
+            "prompt_tokens": 31,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r4",
+            "prompt_tokens": 55,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r5",
+            "prompt_tokens": 15,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r6",
+            "prompt_tokens": 18,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r7",
+            "prompt_tokens": 55,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r8",
+            "prompt_tokens": 36,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r9",
+            "prompt_tokens": 101,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r10",
+            "prompt_tokens": 95,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r11",
+            "prompt_tokens": 67,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r12",
+            "prompt_tokens": 25,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r13",
+            "prompt_tokens": 59,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r14",
+            "prompt_tokens": 77,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r15",
+            "prompt_tokens": 16,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.919060266,
+            "first_token": 1812964.339466007
+          },
+          {
+            "request_id": "r16",
+            "prompt_tokens": 57,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r17",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r18",
+            "prompt_tokens": 19,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r19",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r20",
+            "prompt_tokens": 25,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r21",
+            "prompt_tokens": 40,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r22",
+            "prompt_tokens": 16,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r23",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r24",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r25",
+            "prompt_tokens": 36,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r26",
+            "prompt_tokens": 33,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r27",
+            "prompt_tokens": 85,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r28",
+            "prompt_tokens": 67,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r29",
+            "prompt_tokens": 62,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r30",
+            "prompt_tokens": 27,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          },
+          {
+            "request_id": "r31",
+            "prompt_tokens": 71,
+            "output_tokens": 128,
+            "arrival": 1812964.234432586,
+            "finish": 1812965.930274016,
+            "first_token": 1812964.486629369
+          }
+        ]
+      }
+    },
+    "varied": {
+      "length_mode": "varied",
+      "lengths": [
+        112,
+        103,
+        68,
+        52,
+        77,
+        67,
+        105,
+        56,
+        74,
+        85,
+        118,
+        77,
+        54,
+        102,
+        88,
+        51,
+        118,
+        126,
+        108,
+        117,
+        57,
+        100,
+        117,
+        95,
+        73,
+        35,
+        70,
+        88,
+        119,
+        124,
+        74,
+        114
+      ],
+      "ratios": [
+        3.407016740074737,
+        3.6827850813294365,
+        3.6762463700166053,
+        3.67719266925976,
+        3.687023200608881
+      ],
+      "median_ratio": 3.67719266925976,
+      "representative_round": 3,
+      "hf": {
+        "summary": {
+          "name": "hf-static-batching",
+          "model": "meta-llama/Llama-3.2-1B-Instruct",
+          "dtype": "bfloat16",
+          "device": "NVIDIA H200",
+          "num_requests": 32,
+          "wall_time_s": 6.080188613850623,
+          "total_prompt_tokens": 1500,
+          "total_output_tokens": 2824,
+          "output_throughput_tok_s": 464.4592757479512,
+          "total_throughput_tok_s": 711.1621488435344,
+          "request_throughput_req_s": 5.262994626039108,
+          "ttft_s": {
+            "mean": 2.2299025580869056,
+            "p50": 2.1856664452934638,
+            "p90": 4.529041814850643,
+            "p99": 4.529041814850643
+          },
+          "tpot_s": {
+            "mean": 0.019037394281225306,
+            "p50": 0.017239766365451638,
+            "p90": 0.027771060104174194,
+            "p99": 0.04061481084162919
+          },
+          "latency_s": {
+            "mean": 3.731262291665189,
+            "p50": 3.7119340759236366,
+            "p90": 6.08017224795185,
+            "p99": 6.08017224795185
+          },
+          "peak_memory_gb": 6.681152820587158,
+          "batch_size": 8,
+          "output_tokens_useful": 2824,
+          "output_tokens_computed": 3840,
+          "static_batch_waste_frac": 0.2645833333333333
+        },
+        "environment": {
+          "python": "3.11.15",
+          "platform": "Linux-6.8.0-136-generic-x86_64-with-glibc2.39"
+        },
+        "requests": [
+          {
+            "request_id": "hf0",
+            "prompt_tokens": 86,
+            "output_tokens": 112,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf1",
+            "prompt_tokens": 55,
+            "output_tokens": 103,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf2",
+            "prompt_tokens": 63,
+            "output_tokens": 68,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf3",
+            "prompt_tokens": 31,
+            "output_tokens": 52,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf4",
+            "prompt_tokens": 55,
+            "output_tokens": 77,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf5",
+            "prompt_tokens": 15,
+            "output_tokens": 67,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf6",
+            "prompt_tokens": 18,
+            "output_tokens": 105,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf7",
+            "prompt_tokens": 55,
+            "output_tokens": 56,
+            "arrival": 1813022.139211747,
+            "finish": 1813023.560220514,
+            "first_token": 1813022.158447274
+          },
+          {
+            "request_id": "hf8",
+            "prompt_tokens": 36,
+            "output_tokens": 74,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf9",
+            "prompt_tokens": 101,
+            "output_tokens": 85,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf10",
+            "prompt_tokens": 95,
+            "output_tokens": 118,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf11",
+            "prompt_tokens": 67,
+            "output_tokens": 77,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf12",
+            "prompt_tokens": 25,
+            "output_tokens": 54,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf13",
+            "prompt_tokens": 59,
+            "output_tokens": 102,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf14",
+            "prompt_tokens": 77,
+            "output_tokens": 88,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf15",
+            "prompt_tokens": 16,
+            "output_tokens": 51,
+            "arrival": 1813022.139211747,
+            "finish": 1813025.052512217,
+            "first_token": 1813023.578965871
+          },
+          {
+            "request_id": "hf16",
+            "prompt_tokens": 57,
+            "output_tokens": 118,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf17",
+            "prompt_tokens": 27,
+            "output_tokens": 126,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf18",
+            "prompt_tokens": 19,
+            "output_tokens": 108,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf19",
+            "prompt_tokens": 27,
+            "output_tokens": 117,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf20",
+            "prompt_tokens": 25,
+            "output_tokens": 57,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf21",
+            "prompt_tokens": 40,
+            "output_tokens": 100,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf22",
+            "prompt_tokens": 16,
+            "output_tokens": 117,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf23",
+            "prompt_tokens": 27,
+            "output_tokens": 95,
+            "arrival": 1813022.139211747,
+            "finish": 1813026.649779429,
+            "first_token": 1813025.070790514
+          },
+          {
+            "request_id": "hf24",
+            "prompt_tokens": 27,
+            "output_tokens": 73,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf25",
+            "prompt_tokens": 36,
+            "output_tokens": 35,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf26",
+            "prompt_tokens": 33,
+            "output_tokens": 70,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf27",
+            "prompt_tokens": 85,
+            "output_tokens": 88,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf28",
+            "prompt_tokens": 67,
+            "output_tokens": 119,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf29",
+            "prompt_tokens": 62,
+            "output_tokens": 124,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf30",
+            "prompt_tokens": 27,
+            "output_tokens": 74,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          },
+          {
+            "request_id": "hf31",
+            "prompt_tokens": 71,
+            "output_tokens": 114,
+            "arrival": 1813022.139211747,
+            "finish": 1813028.219383995,
+            "first_token": 1813026.668253562
+          }
+        ]
+      },
+      "ours": {
+        "summary": {
+          "name": "mini-vllm-server",
+          "model": "meta-llama/Llama-3.2-1B-Instruct",
+          "dtype": "bfloat16",
+          "device": "NVIDIA H200",
+          "num_requests": 32,
+          "wall_time_s": 1.653486548224464,
+          "total_prompt_tokens": 1500,
+          "total_output_tokens": 2824,
+          "output_throughput_tok_s": 1707.9062439500635,
+          "total_throughput_tok_s": 2615.0802403824628,
+          "request_throughput_req_s": 19.353045257224515,
+          "ttft_s": {
+            "mean": 0.17251025642326567,
+            "p50": 0.17767834360711277,
+            "p90": 0.25115827820263803,
+            "p99": 0.25115827820263803
+          },
+          "tpot_s": {
+            "mean": 0.012283577520754114,
+            "p50": 0.01191343014421037,
+            "p90": 0.013811550842964966,
+            "p99": 0.014090690157353404
+          },
+          "latency_s": {
+            "mean": 1.231139530762448,
+            "p50": 1.2316437641857192,
+            "p90": 1.5656387731432915,
+            "p99": 1.646787054927554
+          },
+          "peak_memory_gb": 6.681152820587158,
+          "attention": "fused-triton",
+          "num_iterations": 128,
+          "num_preemptions": 0,
+          "max_running": 32,
+          "prefix_cache_hit_rate": 0.0898876404494382,
+          "prefix_cache_tokens_reused": 128,
+          "prefix_cache_query_tokens": 1424,
+          "prefix_cache_evictions": 0
+        },
+        "environment": {
+          "python": "3.11.15",
+          "platform": "Linux-6.8.0-136-generic-x86_64-with-glibc2.39"
+        },
+        "requests": [
+          {
+            "request_id": "r25",
+            "prompt_tokens": 36,
+            "output_tokens": 35,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.124803107,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r15",
+            "prompt_tokens": 16,
+            "output_tokens": 51,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.294958758,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r3",
+            "prompt_tokens": 31,
+            "output_tokens": 52,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.3062887,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r12",
+            "prompt_tokens": 25,
+            "output_tokens": 54,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.328781159,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r7",
+            "prompt_tokens": 55,
+            "output_tokens": 56,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.351548503,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r20",
+            "prompt_tokens": 25,
+            "output_tokens": 57,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.374009928,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r5",
+            "prompt_tokens": 15,
+            "output_tokens": 67,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.475944526,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r2",
+            "prompt_tokens": 63,
+            "output_tokens": 68,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.487162291,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r26",
+            "prompt_tokens": 33,
+            "output_tokens": 70,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.521258554,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r8",
+            "prompt_tokens": 36,
+            "output_tokens": 74,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.55507549,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r24",
+            "prompt_tokens": 27,
+            "output_tokens": 73,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.55507549,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r30",
+            "prompt_tokens": 27,
+            "output_tokens": 74,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.566443385,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r4",
+            "prompt_tokens": 55,
+            "output_tokens": 77,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.588947603,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r11",
+            "prompt_tokens": 67,
+            "output_tokens": 77,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.588947603,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r9",
+            "prompt_tokens": 101,
+            "output_tokens": 85,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.678021608,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r14",
+            "prompt_tokens": 77,
+            "output_tokens": 88,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.711551241,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r27",
+            "prompt_tokens": 85,
+            "output_tokens": 88,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.722499605,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r23",
+            "prompt_tokens": 27,
+            "output_tokens": 95,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.799671248,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r21",
+            "prompt_tokens": 40,
+            "output_tokens": 100,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.854867526,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r1",
+            "prompt_tokens": 55,
+            "output_tokens": 103,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.865944816,
+            "first_token": 1813020.506890673
+          },
+          {
+            "request_id": "r13",
+            "prompt_tokens": 59,
+            "output_tokens": 102,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.865944816,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r6",
+            "prompt_tokens": 18,
+            "output_tokens": 105,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.899080772,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r18",
+            "prompt_tokens": 19,
+            "output_tokens": 108,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.943082834,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r0",
+            "prompt_tokens": 86,
+            "output_tokens": 112,
+            "arrival": 1813020.485381659,
+            "finish": 1813021.965021299,
+            "first_token": 1813020.506890673
+          },
+          {
+            "request_id": "r31",
+            "prompt_tokens": 71,
+            "output_tokens": 114,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.008632942,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r10",
+            "prompt_tokens": 95,
+            "output_tokens": 118,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.041240637,
+            "first_token": 1813020.589580068
+          },
+          {
+            "request_id": "r19",
+            "prompt_tokens": 27,
+            "output_tokens": 117,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.041240637,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r22",
+            "prompt_tokens": 16,
+            "output_tokens": 117,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.041240637,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r16",
+            "prompt_tokens": 57,
+            "output_tokens": 118,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.052107076,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r28",
+            "prompt_tokens": 67,
+            "output_tokens": 119,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.063091346,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r29",
+            "prompt_tokens": 62,
+            "output_tokens": 124,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.11738184,
+            "first_token": 1813020.736539937
+          },
+          {
+            "request_id": "r17",
+            "prompt_tokens": 27,
+            "output_tokens": 126,
+            "arrival": 1813020.485381659,
+            "finish": 1813022.138812092,
+            "first_token": 1813020.736539937
+          }
+        ]
+      }
+    }
+  }
+}
