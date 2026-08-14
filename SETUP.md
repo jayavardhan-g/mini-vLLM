@@ -131,9 +131,39 @@ CUDA_VISIBLE_DEVICES=<free-index> python benchmarks/baseline_hf.py
 
 ## Running
 
-```bash
-conda activate /mnt/warm_storage/jayavardhan/tools/conda-envs/vllmmini
+`/mnt/warm_storage` is NFS and conda's shell hook is slow over it. Calling the
+interpreter directly is usually faster than activating:
 
-pytest                                    # CPU-only unit tests
-CUDA_VISIBLE_DEVICES=1 python benchmarks/baseline_hf.py --num-requests 32
+```bash
+PY=/mnt/warm_storage/jayavardhan/tools/conda-envs/vllmmini/bin/python
+
+# CPU-only unit tests. Both halves matter: a bare `pytest` collects the
+# gpu-marked tests too and seizes whatever CUDA_VISIBLE_DEVICES points at,
+# which OOMs if that card is already busy.
+CUDA_VISIBLE_DEVICES="" $PY -m pytest -m "not gpu" -q
+
+# GPU tests and benchmarks — pick a free card explicitly, and re-check
+# immediately before launching. See "Picking a GPU" above.
+CUDA_VISIBLE_DEVICES=7 $PY -m pytest -m gpu -q
+CUDA_VISIBLE_DEVICES=7 $PY -u benchmarks/serving.py --repeats 5
 ```
+
+Use `python -u` and do not pipe a long run through `tail` or `grep`: both
+block-buffer to a non-terminal, so nothing appears until the process exits and
+a hang becomes indistinguishable from slow progress.
+
+## If you ever want real vLLM alongside this
+
+Checked in Phase 6, recorded so nobody has to work it out again. vLLM pins torch
+exactly, so only some versions can coexist with this build:
+
+| vLLM | torch pin | |
+|---|---|---|
+| 0.27.x | `torch==2.13.0` | incompatible |
+| **0.26.0** | **`torch==2.11.0`** | matches this env |
+| 0.25.1 | `torch==2.11.0` | matches this env |
+
+Even so, install it into a **separate** env rather than `vllmmini`. It brings a
+large dependency set of its own, and `vllmmini` is the environment every number
+in the README was measured in — an accidental upgrade there invalidates the
+benchmarks silently rather than loudly.
