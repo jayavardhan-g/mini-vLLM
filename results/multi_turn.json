@@ -1,0 +1,91 @@
+{
+  "config": {
+    "model": "meta-llama/Llama-3.2-1B-Instruct",
+    "conversations": 8,
+    "turns": 4,
+    "max_new_tokens": 64,
+    "num_blocks": 4096,
+    "device": "cuda",
+    "seed": 0,
+    "repeats": 3,
+    "output": "results/multi_turn.json"
+  },
+  "speedups": [
+    0.9986493877844512,
+    0.9969924448649152,
+    0.9965502105460388
+  ],
+  "median_speedup": 0.9969924448649152,
+  "representative_round": 1,
+  "cache_on": {
+    "prefix_cache": true,
+    "wall_s": 2.7753143929876387,
+    "per_turn": [
+      {
+        "turn": 1,
+        "wall_s": 0.7035513459704816,
+        "query_tokens": 439,
+        "tokens_reused": 0,
+        "token_hit_rate": 0.0,
+        "requests": 8,
+        "requests_with_a_hit": 0
+      },
+      {
+        "turn": 2,
+        "wall_s": 0.689092316897586,
+        "query_tokens": 1080,
+        "tokens_reused": 896,
+        "token_hit_rate": 0.8296296296296296,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      },
+      {
+        "turn": 3,
+        "wall_s": 0.693787002004683,
+        "query_tokens": 1739,
+        "tokens_reused": 1536,
+        "token_hit_rate": 0.8832662449683726,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      },
+      {
+        "turn": 4,
+        "wall_s": 0.6888837281148881,
+        "query_tokens": 2389,
+        "tokens_reused": 2176,
+        "token_hit_rate": 0.9108413562159899,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      }
+    ],
+    "num_preemptions": 0,
+    "num_iterations": 256,
+    "overall_token_hit_rate": 0.8160085000885426,
+    "overall_request_hit_rate": 0.75,
+    "num_evictions": 0
+  },
+  "cache_off": {
+    "prefix_cache": false,
+    "wall_s": 2.766967481933534,
+    "per_turn": [
+      {
+        "turn": 1,
+        "wall_s": 0.6931063770316541
+      },
+      {
+        "turn": 2,
+        "wall_s": 0.6908490569330752
+      },
+      {
+        "turn": 3,
+        "wall_s": 0.69018644397147
+      },
+      {
+        "turn": 4,
+        "wall_s": 0.6928256039973348
+      }
+    ],
+    "num_preemptions": 0,
+    "num_iterations": 256
+  }
+}

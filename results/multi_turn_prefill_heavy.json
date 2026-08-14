@@ -1,0 +1,117 @@
+{
+  "config": {
+    "model": "meta-llama/Llama-3.2-1B-Instruct",
+    "conversations": 8,
+    "turns": 6,
+    "max_new_tokens": 8,
+    "num_blocks": 4096,
+    "device": "cuda",
+    "seed": 0,
+    "repeats": 3,
+    "output": "results/multi_turn_prefill_heavy.json"
+  },
+  "speedups": [
+    1.0947249594495017,
+    1.0026385815502346,
+    1.0006848141738218
+  ],
+  "median_speedup": 1.0026385815502346,
+  "representative_round": 1,
+  "cache_on": {
+    "prefix_cache": true,
+    "wall_s": 0.7331074301619083,
+    "per_turn": [
+      {
+        "turn": 1,
+        "wall_s": 0.12220562808215618,
+        "query_tokens": 444,
+        "tokens_reused": 0,
+        "token_hit_rate": 0.0,
+        "requests": 8,
+        "requests_with_a_hit": 0
+      },
+      {
+        "turn": 2,
+        "wall_s": 0.12194513087160885,
+        "query_tokens": 641,
+        "tokens_reused": 480,
+        "token_hit_rate": 0.748829953198128,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      },
+      {
+        "turn": 3,
+        "wall_s": 0.12263534311205149,
+        "query_tokens": 845,
+        "tokens_reused": 640,
+        "token_hit_rate": 0.757396449704142,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      },
+      {
+        "turn": 4,
+        "wall_s": 0.1221612929366529,
+        "query_tokens": 1049,
+        "tokens_reused": 880,
+        "token_hit_rate": 0.8388941849380362,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      },
+      {
+        "turn": 5,
+        "wall_s": 0.12227954412810504,
+        "query_tokens": 1249,
+        "tokens_reused": 1024,
+        "token_hit_rate": 0.8198558847077662,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      },
+      {
+        "turn": 6,
+        "wall_s": 0.1218804910313338,
+        "query_tokens": 1448,
+        "tokens_reused": 1264,
+        "token_hit_rate": 0.8729281767955801,
+        "requests": 8,
+        "requests_with_a_hit": 8
+      }
+    ],
+    "num_preemptions": 0,
+    "num_iterations": 48,
+    "overall_token_hit_rate": 0.755461592670895,
+    "overall_request_hit_rate": 0.8333333333333334,
+    "num_evictions": 0
+  },
+  "cache_off": {
+    "prefix_cache": false,
+    "wall_s": 0.7350417939014733,
+    "per_turn": [
+      {
+        "turn": 1,
+        "wall_s": 0.1212912849150598
+      },
+      {
+        "turn": 2,
+        "wall_s": 0.12234772788360715
+      },
+      {
+        "turn": 3,
+        "wall_s": 0.12297508493065834
+      },
+      {
+        "turn": 4,
+        "wall_s": 0.1223021149635315
+      },
+      {
+        "turn": 5,
+        "wall_s": 0.12279807310551405
+      },
+      {
+        "turn": 6,
+        "wall_s": 0.12332750810310245
+      }
+    ],
+    "num_preemptions": 0,
+    "num_iterations": 48
+  }
+}

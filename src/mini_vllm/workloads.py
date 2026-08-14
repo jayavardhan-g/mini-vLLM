@@ -9,6 +9,14 @@ Two shapes matter for this project:
   multi-turn conversation. This is the workload where the Phase 4 radix-tree
   prefix cache is supposed to pay off, so we want it defined before we build
   the thing it measures.
+* `multi_turn_conversations` — conversations that *grow*. Unlike the two above,
+  which are fully determined up front, each turn's prompt is the previous
+  turn's prompt plus the model's actual generated reply plus a new question. It
+  cannot be materialised as a list of prompts because turn N+1 depends on what
+  the model said at turn N, so it is expressed as a `Conversation` the driver
+  advances (`benchmarks/multi_turn.py`). This is the shape the Definition of
+  Done means by "multi-turn", and the regime where a prefix cache is not merely
+  helpful but the entire reason the request is cheap.
 """
 
 from __future__ import annotations
@@ -144,6 +152,77 @@ def shared_prefix_prompts(
             )
         )
     return requests
+
+
+@dataclass
+class Conversation:
+    """One growing conversation.
+
+    `history` is the transcript so far — system prompt, and every question and
+    generated reply already exchanged. The driver appends to it as turns are
+    served, which is exactly why this cannot be a static prompt list: turn N+1's
+    prefix contains the model's own output from turn N.
+    """
+
+    conversation_id: str
+    history: str
+    questions: list[str]
+
+    def prompt_for_turn(self, turn: int) -> str:
+        """The full prompt for `turn`, given everything served so far."""
+        return f"{self.history}\n\nUser: {self.questions[turn]}\nAssistant:"
+
+    def record_turn(self, turn: int, reply: str) -> None:
+        """Fold a served turn into the history, so the next turn extends it."""
+        self.history = self.prompt_for_turn(turn) + reply
+
+
+def multi_turn_conversations(
+    num_conversations: int = 8,
+    turns: int = 4,
+    seed: int = 0,
+) -> list[Conversation]:
+    """Independent conversations, each of which grows over `turns` exchanges.
+
+    Conversations deliberately do *not* share prefixes with each other: each
+    gets its own system prompt variant and its own topic sequence. That
+    isolation is the point — any cache hit measured here comes from a
+    conversation reusing its own earlier turns, not from cross-request sharing,
+    which `shared_prefix_prompts` already covers. Mixing the two would make the
+    hit rate impossible to attribute.
+    """
+    rng = random.Random(seed)
+    personas = list(_SYSTEM_PROMPTS)
+    conversations = []
+
+    for c in range(num_conversations):
+        persona = personas[c % len(personas)]
+        # The per-conversation marker goes FIRST, and that placement is the
+        # whole point. Appending it instead left every conversation sharing a
+        # persona with a ~40-token common head, which the cache duly matched:
+        # turn 1 measured a 40.1% hit rate when it should be ~0, and those hits
+        # were cross-conversation sharing masquerading as self-reuse. A prefix
+        # cache keys on the prefix, so isolation has to start at token 0.
+        system = f"Session {c}. {_SYSTEM_PROMPTS[persona]}"
+        questions = [
+            rng.choice(
+                [
+                    f"Tell me about {topic}.",
+                    f"What are the main tradeoffs in {topic}?",
+                    f"Give a worked example involving {topic}.",
+                    f"What do people commonly get wrong about {topic}?",
+                ]
+            )
+            for topic in (rng.choice(_TOPICS) for _ in range(turns))
+        ]
+        conversations.append(
+            Conversation(
+                conversation_id=f"conv-{c}",
+                history=system,
+                questions=questions,
+            )
+        )
+    return conversations
 
 
 WORKLOADS = {
