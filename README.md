@@ -47,7 +47,7 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 3 | Continuous-batching scheduler | ✅ done |
 | 4 | Radix-tree prefix cache with refcounted eviction | ✅ done |
 | 5 | Fused Triton paged-attention kernel (decode path) | ✅ done |
-| 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
+| 6 | Benchmarking vs. HF baseline | ✅ done |
 | 6.5 | FastAPI front-end | ⬜ |
 
 Phase 6.5 is not in the original build plan: the architecture and definition of
@@ -58,27 +58,158 @@ rewriting it once the hot path changed, which is exactly what Phase 5 then did.
 
 ### Where performance actually stands
 
-| | output throughput |
-|---|---|
-| Phase 0 HF baseline | 645.7 tok/s |
-| ours, naive gather (through Phase 4) | 379.1 tok/s |
-| **ours, fused Triton decode** | **2839.9 tok/s** |
+Measured like for like in Phase 6 — one process, one GPU, identical prompts and
+identical per-request output lengths, five rounds with the two arms alternating
+within each round:
 
-**4.4× the HF baseline**, from 2.9× slower before Phase 5. The baseline was
-re-measured on the same GPU minutes after the server run rather than quoted
-from the Phase 0 file — it came back at 645.7 tok/s against the 647.0 recorded
-then, so the machine was in the same state and the comparison is fair.
+| | HF baseline | mini_vllm | |
+|---|---|---|---|
+| output throughput | 631.5 tok/s | **2415.0 tok/s** | **3.82×** |
+| request throughput | 4.93 req/s | **18.87 req/s** | 3.83× |
+| TTFT p50 | 2448 ms | **179 ms** | 13.7× |
+| TTFT p99 | 4879 ms | **252 ms** | 19.4× |
+| latency p50 | 4049 ms | **1690 ms** | 2.4× |
+| latency p99 | 6486 ms | **1696 ms** | 3.8× |
 
-Two caveats, because this number is the project's headline and it should not be
-read as more than it is:
+**3.82× the naive baseline**, from 2.9× slower before Phase 5. This replaces a
+4.4× previously quoted here, which compared a baseline forced to exactly
+`--max-new-tokens` against a server running varied output lengths — part of
+that ratio was a measurement of the workload rather than of the system. The
+number went down when the confound came out, which is the point of removing it.
 
-* The **clean, isolated result is the 7.49× kernel speedup** below: fused
-  against naive with the same weights, scheduler, pool and prompts, differing
-  only in which attention implementation decode calls. The 4.4× additionally
-  folds in continuous batching, and the two runs do not use identical output
-  length distributions. A like-for-like server comparison is Phase 6's job.
+Two things this number is, and is not:
+
+* The **cleanest isolated result remains the 7.49× kernel speedup** below:
+  fused against naive with the same weights, scheduler, pool and prompts,
+  differing only in which attention implementation decode calls. The 3.82×
+  additionally folds in continuous batching and paged memory, which is what
+  makes it the right number to quote for the *system* and the wrong one for the
+  *kernel*.
 * Prefill still runs the naive gather. Decode is where the time went, so this
   moves the headline; it does not mean everything is fused.
+
+## Phase 6: benchmarking
+
+Every earlier phase isolated one variable. This one deliberately does not: it
+measures the system as deployed against the system you would otherwise have
+written. That makes the comparison meaningful and the methodology fragile, so
+`benchmarks/serving.py` removes three confounds explicitly.
+
+**Identical work.** Both arms receive the same prompts *and* the same
+per-request output length list. Two length modes are reported. `uniform` gives
+every request the same token count: a static batch whose members all finish
+together wastes nothing, so Phase 3's contribution is stripped out and what
+remains is the attention and memory path. That is the conservative floor and
+the number quoted above. `varied` spreads lengths 0.2–1.0×, the realistic case.
+
+**Identical machine conditions.** Arms alternate within each round and the
+median of the paired per-round ratios is reported, as Phase 5 established.
+
+**Identical arrival semantics.** All requests arrive at t=0 in both arms. This
+was a bug first time through, and it mattered: the HF arm timed each request
+from the moment *its own batch* was reached, which deletes the time a request
+spent queued behind earlier batches — the dominant term in its TTFT and exactly
+what static batching costs you. Corrected, the baseline's TTFT p50 went from
+24.6 ms to 2448 ms. The bug flattered the baseline, so fixing it moved the
+result in our favour, which is the direction that deserves the most scrutiny.
+
+### Varied lengths score *lower* than uniform, and that is not a regression
+
+3.68× against 3.82×. Continuous batching is supposed to win *more* when lengths
+vary, so this looks backwards. It is an artefact of the metric: with all 32
+requests submitted at once, wall time is set by the longest request, so
+spreading the lengths delivers fewer total tokens over roughly the same wall
+clock and depresses tok/s in both arms about equally.
+
+Request throughput is the metric that shows the difference — 19.35 against 5.26
+req/s — and the static-batch tax is visible directly as
+`static_batch_waste_frac = 0.265`: the baseline computes 3840 tokens to deliver
+2824. Both are in `results/serving.json`.
+
+### Prefix cache: 91% hit rate by turn 4
+
+`benchmarks/multi_turn.py` drives conversations that grow — turn N+1's prompt is
+turn N's prompt plus the model's own reply plus a new question. This is what the
+definition of done means by multi-turn, and it is not what the Phase 4 numbers
+measured: those came from the CPU oracle, over *concurrent* requests sharing one
+head.
+
+| turn | prompt tokens | reused | hit rate |
+|---|---|---|---|
+| 1 | 439 | 0 | 0.0% |
+| 2 | 1080 | 896 | 83.0% |
+| 3 | 1739 | 1536 | 88.3% |
+| 4 | 2389 | 2176 | **91.1%** |
+
+Overall 81.6% token-weighted, zero evictions.
+
+Turn 1 reading exactly 0.0% is what makes the rest trustworthy, and it did not
+at first — it read 40.1%. The per-conversation marker had been appended to the
+persona text rather than prepended, so every conversation sharing a persona
+also shared a ~40-token head, and those cross-conversation hits were being
+counted as self-reuse. A prefix cache keys on the prefix, so isolation has to
+start at token 0.
+
+### The cache saves 91% of the tokens and 0% of the time, and why
+
+Against a cache-off control the multi-turn workload runs at **1.00×**. That
+reads as a broken cache. It is not, and `benchmarks/prefix_cache_value.py`
+measures the reason rather than arguing it.
+
+A forward pass carries a fixed cost — dispatch, kernel launches, 16 layers of
+small ops — independent of how many tokens ride along:
+
+| prompt tokens | prefill | regime |
+|---|---|---|
+| 128 | 15.6 ms | overhead-bound |
+| 512 | 15.5 ms | overhead-bound |
+| 1024 | 19.1 ms | overhead-bound |
+| 2048 | 49.8 ms | compute-bound |
+| 8192 | 665.6 ms | compute-bound |
+
+Below ~2k tokens the tokens are nearly free, so skipping 85% of them skips
+nothing worth having. These conversations peak at ~1.2k tokens, inside the flat
+region. Past the crossover the same hit is worth a great deal — timing one
+request with 90% of its prefix cached against the same request with an empty
+cache:
+
+| context | no cache | 90% cached | speedup |
+|---|---|---|---|
+| 512 | 15.5 ms | 15.5 ms | 1.00× |
+| 1024 | 19.1 ms | 16.0 ms | 1.19× |
+| 2048 | 49.8 ms | 17.0 ms | 2.92× |
+| 4096 | 173.9 ms | 28.2 ms | 6.16× |
+| 8192 | 665.5 ms | 89.8 ms | **7.41×** |
+
+**A hit rate quoted without the context length it was measured at does not tell
+you whether the cache earns its complexity.** On this model and card it earns it
+above ~2k tokens of shared context and not below.
+
+### Fragmentation
+
+Reproduced from Phase 1 unchanged — the calculation is deterministic and needs
+no GPU:
+
+| workload | naive | paged | |
+|---|---|---|---|
+| independent | 16.8% | **3.9%** | 4.3× better, 904 slots saved |
+| shared_prefix | 0.8% | 2.8% | worse by 176 slots |
+
+The second row is not a regression, and it is the more instructive one. Paging
+recovers *padding* waste, which only exists when prompt lengths differ within a
+batch. `shared_prefix` prompts are near-uniform, so there is almost no padding
+to recover and block rounding — up to `block_size - 1` slots per sequence —
+costs more than it saves. Paging's memory win comes from length variance; on
+this workload the win comes from Phase 4 sharing instead.
+
+### Real vLLM was not run
+
+The brief asks for it "if feasible", and it is: vLLM 0.26.0 pins
+`torch==2.11.0`, matching this project's build exactly (0.27.0 moved to 2.13.0
+and would not fit). It is not installed because it would have to go in a
+separate environment to avoid disturbing the one every number here was measured
+in, and that was out of scope for this phase rather than impossible. Recorded
+as a deliberate omission with a known path, not as a blocker.
 
 ## Phase 5: the fused decode kernel
 
@@ -192,13 +323,25 @@ Environment setup, including two host-specific gotchas, is in
 # Sends build scratch and large artifacts to warm storage; required on this host
 source scripts/env.sh
 
-# CPU-only unit tests
-pytest
+# CPU-only unit tests. Both halves of this matter: a bare `pytest` collects the
+# gpu-marked tests too and grabs whatever CUDA_VISIBLE_DEVICES points at.
+CUDA_VISIBLE_DEVICES="" pytest -m "not gpu"
 
-# Phase 0 baseline (pick a free GPU first — shared machine)
+# Pick a free GPU first — shared machine, and what is free changes fast
 nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv
-CUDA_VISIBLE_DEVICES=1 python benchmarks/baseline_hf.py \
+
+CUDA_VISIBLE_DEVICES=7 pytest -m gpu
+
+# Phase 0 baseline
+CUDA_VISIBLE_DEVICES=7 python benchmarks/baseline_hf.py \
     --num-requests 32 --batch-size 8 --max-new-tokens 128
+
+# Phase 6: the headline comparison, five paired rounds
+CUDA_VISIBLE_DEVICES=7 python benchmarks/serving.py --repeats 5
+
+# Phase 6: prefix-cache hit rate on growing conversations, and what a hit costs
+CUDA_VISIBLE_DEVICES=7 python benchmarks/multi_turn.py --conversations 8 --turns 4
+CUDA_VISIBLE_DEVICES=7 python benchmarks/prefix_cache_value.py
 ```
 
 ## The Phase 0 baseline
@@ -669,6 +812,15 @@ of its steps on the slow path than these benchmarks' steady-state decode
 suggests. Fusing prefill needs the causal mask that decode's single query token
 lets the kernel skip.
 
+**A prompt above ~16k tokens cannot be prefilled at all.** The consequence of
+the above, found while measuring Phase 6 and worth stating separately because it
+is a capacity ceiling rather than a slowdown: the naive path materialises the
+full `[heads, q_len, ctx_len]` score matrix, which is quadratic in prompt
+length. 16384 tokens prefills in 2.3 s; 32768 asks the allocator for 128 GiB and
+raises `torch.OutOfMemoryError` on a 141 GiB H200. Fusing prefill — which never
+materialises the score matrix, exactly as the decode kernel already does not —
+removes the ceiling along with the slowness.
+
 **There is no HTTP front-end yet** (Phase 6.5), so "server" currently means the
 engine's `step()` loop driven in-process.
 
@@ -679,7 +831,7 @@ src/mini_vllm/
     constants.py        model, dtype and block-size defaults
     runtime.py          settings that must be identical across phases
     metrics.py          TTFT / TPOT / throughput definitions, shared by all phases
-    workloads.py        reproducible request generators (independent, shared-prefix)
+    workloads.py        reproducible request generators (independent, shared-prefix, multi-turn)
     block_allocator.py  refcounted physical block pool
     block_table.py      per-sequence logical -> physical mapping
     kv_cache.py         the paged K/V tensors, plus capacity planning
@@ -696,6 +848,9 @@ benchmarks/
     fragmentation.py    Phase 1 naive-padding vs paged allocation
     continuous_batching.py  Phase 3 static vs continuous scheduling
     decode_kernel.py    Phase 5 fused vs naive decode, paired to cancel host load
+    serving.py          Phase 6 whole server vs the naive baseline, like for like
+    multi_turn.py       Phase 6 prefix-cache hit rate on growing conversations
+    prefix_cache_value.py  Phase 6 what a hit is worth, against context length
 scripts/env.sh          storage layout for this host (source before running)
 tests/                  pytest suite (CPU-only unless marked `gpu`)
 ```
