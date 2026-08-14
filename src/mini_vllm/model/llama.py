@@ -32,6 +32,17 @@ from torch import nn
 from ..kv_cache import PagedKVCache
 from ..paged_attention import paged_attention, write_kv_to_cache
 
+try:
+    from ..paged_attention_triton import (
+        build_decode_metadata,
+        can_use_decode_kernel,
+        paged_attention_decode,
+    )
+
+    HAS_TRITON = True
+except ImportError:  # pragma: no cover - CPU-only installs have no triton
+    HAS_TRITON = False
+
 
 class RMSNorm(nn.Module):
     """Llama's RMSNorm.
@@ -175,6 +186,11 @@ class PagedLlama(nn.Module):
         )
         self.scale = self.head_dim**-0.5
 
+        # Phase 5. Set False to force the naive gather on every step, which is
+        # what the A/B correctness tests toggle: the two paths must agree on the
+        # same weights and the same cache, not merely each look reasonable.
+        self.use_fused_decode = HAS_TRITON
+
         inner = hf_model.model
         self.embed_tokens = inner.embed_tokens
         self.layers = inner.layers
@@ -248,6 +264,14 @@ class PagedLlama(nn.Module):
         hidden = self.embed_tokens(input_ids)
         cos, sin = self.rotary(positions)
 
+        # Built once per forward pass, not once per layer. Padding the ragged
+        # block tables and copying them to the device is Python-and-PCIe work
+        # that does not vary by layer, and doing it 16 times would put back a
+        # slice of the per-step overhead the fused kernel exists to remove.
+        decode_meta = None
+        if self.use_fused_decode and can_use_decode_kernel(query_lens, hidden.device):
+            decode_meta = build_decode_metadata(block_tables, context_lens, hidden.device)
+
         for index, layer in enumerate(self.layers):
             input_norm, post_norm = self._layer_norms(layer)
             attn = layer.self_attn
@@ -265,9 +289,12 @@ class PagedLlama(nn.Module):
             # its own new tokens (context_lens already counts them).
             write_kv_to_cache(cache, index, slot_mapping, k, v)
 
-            out = paged_attention(
-                q, cache, index, block_tables, query_lens, context_lens, self.scale
-            )
+            if decode_meta is not None:
+                out = paged_attention_decode(q, cache, index, decode_meta, self.scale)
+            else:
+                out = paged_attention(
+                    q, cache, index, block_tables, query_lens, context_lens, self.scale
+                )
             out = out.reshape(total_tokens, self.num_q_heads * self.head_dim)
             hidden = residual + attn.o_proj(out)
 

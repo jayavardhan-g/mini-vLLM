@@ -281,6 +281,96 @@ class TestGreedyGenerationMatchesHF:
         assert len(out[0]) == 3 * DEFAULT_BLOCK_SIZE
 
 
+class TestFusedDecodeMatchesNaive:
+    """Phase 5 integration: the Triton decode path vs the naive gather.
+
+    Stronger than checking each against HF separately. Both runs use the same
+    weights, the same block pool and the same prompts, and differ only in which
+    attention implementation the decode steps call — so a disagreement localises
+    to the kernel rather than to anything upstream of it.
+
+    `test_paged_attention_triton.py` already pins the kernel's numerics against
+    the reference directly. What these add is the wiring: that the metadata is
+    built from the right block tables, that the fused path is actually taken on
+    decode steps and not silently skipped, and that prefill still routes to the
+    reference.
+    """
+
+    def _generate(self, paged, tokenizer, prompts, max_new_tokens, fused, fragment=False):
+        previous = paged.use_fused_decode
+        paged.use_fused_decode = fused
+        try:
+            runner = make_runner(paged, fragment=fragment)
+            return runner.generate(
+                [tokenizer(p)["input_ids"] for p in prompts],
+                max_new_tokens=max_new_tokens,
+            )
+        finally:
+            paged.use_fused_decode = previous
+
+    def _logits_fn(self, hf_model):
+        device = next(hf_model.parameters()).device
+
+        def fn(context):
+            with torch.inference_mode():
+                return hf_model(torch.tensor([context], device=device)).logits[0, -1]
+
+        return fn
+
+    def test_fused_path_is_actually_taken(self, paged):
+        """Guards every other test here: a silent fallback would make them vacuous.
+
+        If `use_fused_decode` were ignored, or the dispatch predicate never fired,
+        both arms of the A/B would run the same code and agree trivially.
+        """
+        from mini_vllm.model.llama import HAS_TRITON
+        from mini_vllm.paged_attention_triton import can_use_decode_kernel
+
+        assert HAS_TRITON, "triton missing; the fused path was never exercised"
+        assert paged.use_fused_decode
+        device = paged.embed_tokens.weight.device
+        assert can_use_decode_kernel([1, 1, 1], device)
+        assert not can_use_decode_kernel([1, 7, 1], device), "prefill must not fuse"
+
+    def test_single_sequence_tokens_match(self, hf_model, paged, tokenizer):
+        fused = self._generate(paged, tokenizer, [PROMPT], 24, fused=True)[0]
+        naive = self._generate(paged, tokenizer, [PROMPT], 24, fused=False)[0]
+        assert_greedy_agrees(fused, naive, self._logits_fn(hf_model),
+                             tokenizer(PROMPT)["input_ids"], label="fused vs naive")
+
+    def test_ragged_batch_tokens_match(self, hf_model, paged, tokenizer):
+        """Different context lengths in one decode step, which is the padded
+        block-table case the kernel masks against `context_len`."""
+        prompts = [PROMPT, "Once upon a time", LONG_PROMPT]
+        fused = self._generate(paged, tokenizer, prompts, 16, fused=True)
+        naive = self._generate(paged, tokenizer, prompts, 16, fused=False)
+        logits_fn = self._logits_fn(hf_model)
+        for i, (a, b) in enumerate(zip(fused, naive)):
+            assert_greedy_agrees(a, b, logits_fn, tokenizer(prompts[i])["input_ids"],
+                                 label=f"fused vs naive, sequence {i}")
+
+    def test_fragmented_pool_tokens_match(self, hf_model, paged, tokenizer):
+        """The paged-specific risk, through the full model rather than a unit test."""
+        fused = self._generate(paged, tokenizer, [LONG_PROMPT], 16,
+                               fused=True, fragment=True)[0]
+        naive = self._generate(paged, tokenizer, [LONG_PROMPT], 16,
+                               fused=False, fragment=True)[0]
+        assert_greedy_agrees(fused, naive, self._logits_fn(hf_model),
+                             tokenizer(LONG_PROMPT)["input_ids"],
+                             label="fused vs naive, fragmented")
+
+    def test_generation_crossing_block_boundaries_matches(self, hf_model, paged, tokenizer):
+        """Decode allocating new blocks mid-flight: the block table grows between
+        steps, so the metadata must be rebuilt each step rather than cached."""
+        fused = self._generate(paged, tokenizer, [PROMPT], 3 * DEFAULT_BLOCK_SIZE,
+                               fused=True)[0]
+        naive = self._generate(paged, tokenizer, [PROMPT], 3 * DEFAULT_BLOCK_SIZE,
+                               fused=False)[0]
+        assert_greedy_agrees(fused, naive, self._logits_fn(hf_model),
+                             tokenizer(PROMPT)["input_ids"],
+                             label="fused vs naive, crossing blocks")
+
+
 class TestPoolHygiene:
     def test_blocks_returned_after_generation(self, paged, tokenizer):
         runner = make_runner(paged)
