@@ -277,6 +277,144 @@ class TestSchedulerAlwaysProgresses:
         assert engine.prefix_cache.stats.cached_tokens_reused > 0, "cache never hit"
 
 
+class TestBlocksArePublishedWhileRunning:
+    """Blocks enter the tree as they fill, not when the request finishes.
+
+    Publishing only at completion made the cache useless for the workload it
+    exists for. Continuous batching admits queued requests as fast as blocks
+    allow, so a group sharing a prefix is normally all in flight long before the
+    first of them finishes — and every one of them prefills the shared prefix
+    from scratch. Measured on a shared-prefix workload, the hit rate was exactly
+    zero.
+    """
+
+    def test_only_full_blocks_are_published(self):
+        """A partial block's contents are not final, so its key is a lie.
+
+        Caching one would let a later request match it and read slots that were
+        never written — a hit that looks perfect and continues from nothing.
+        """
+        block_size = 4
+        engine = ChainEngine(
+            num_blocks=64, block_size=block_size, config=SchedulerConfig(watermark=0.0)
+        )
+        # max_new well above 1, so this asserts about a request that is still
+        # running. Letting it finish would go through `_finish`, which published
+        # on completion long before this change and would prove nothing.
+        request = engine.add("a", list(range(14)), max_new=5)  # 3 full blocks + 2
+        engine.step()
+        assert request.status.value == "running"
+        assert engine.prefix_cache.stats.num_blocks_cached == 3, (
+            "expected the 3 complete blocks and not the partial 4th"
+        )
+
+    def test_a_running_requests_prefix_is_reusable(self):
+        """The point of the change: the publisher is still live when reuse happens."""
+        block_size = 4
+        engine = ChainEngine(
+            num_blocks=64,
+            block_size=block_size,
+            # A budget of 16 fits one 14-token prefill, so `b` arrives an
+            # iteration after `a` — but while `a` is still generating.
+            config=SchedulerConfig(max_num_batched_tokens=16, watermark=0.0),
+        )
+        shared = list(range(12))
+        a_prompt, b_prompt = shared + [90, 91], shared + [92, 93]
+        a = engine.add("a", a_prompt, max_new=20)
+        b = engine.add("b", b_prompt, max_new=4)
+
+        engine.step()
+        assert b.status.value == "waiting", "the token budget should hold `b` back"
+        assert engine.prefix_cache.stats.num_blocks_cached == 3
+
+        engine.step()
+        assert a.status.value == "running", (
+            "the publisher must still be live — reuse from a *finished* request "
+            "already worked and is not what this asserts"
+        )
+        assert b.num_cached_tokens == 12, (
+            f"`b` reused {b.num_cached_tokens} tokens of `a`'s 3 published blocks"
+        )
+
+        outputs = engine.run()
+        assert outputs["a"] == reference(a_prompt, 20)
+        assert outputs["b"] == reference(b_prompt, 4)
+
+
+class TestDuplicatePrefillsAreStaggered:
+    """Requests sharing an *uncached* prefix are not admitted in one iteration.
+
+    Publishing mid-flight is necessary but not sufficient. Submit N requests
+    with a shared prefix at once into a pool big enough for all of them and
+    continuous batching admits every one in the first iteration, before any KV
+    exists — so each still prefills the prefix independently and the hit rate is
+    still zero. Letting the second point at the first's blocks immediately is
+    not an option: they are in the same forward pass, so it would be reading
+    slots the other is writing in the same kernel launch. Deferring by one
+    iteration is the sound version.
+    """
+
+    def test_a_shared_uncached_prefix_admits_one_request_at_a_time(self):
+        block_size = 4
+        engine = ChainEngine(
+            num_blocks=256, block_size=block_size, config=SchedulerConfig(watermark=0.0)
+        )
+        shared = list(range(20))
+        prompts = {f"r{i}": shared + [80 + i, 81 + i] for i in range(4)}
+        for name, prompt in prompts.items():
+            engine.add(name, prompt, max_new=4)
+
+        engine.step()
+        assert len(engine.scheduler.running) == 1, (
+            "all four share an uncached prefix; admitting them together makes "
+            "each prefill it independently, which is the gap this closes"
+        )
+        engine.step()
+        assert len(engine.scheduler.running) == 4, (
+            "the prefix is published now, so the rest should go in together"
+        )
+
+        outputs = engine.run()
+        for name, prompt in prompts.items():
+            assert outputs[name] == reference(prompt, 4), f"{name} diverged"
+        assert engine.prefix_cache.stats.num_hits == 3, (
+            "the three deferred requests should each have hit the prefix they "
+            "were deferred for"
+        )
+
+    def test_unrelated_requests_are_still_admitted_together(self):
+        """Deferral must key on the shared prefix, not merely on concurrency."""
+        engine = ChainEngine(
+            num_blocks=256, block_size=4, config=SchedulerConfig(watermark=0.0)
+        )
+        for i in range(4):
+            engine.add(f"r{i}", [100 * i + j for j in range(20)], max_new=4)
+        engine.step()
+        assert len(engine.scheduler.running) == 4, (
+            "these prompts share nothing; holding them back would be pure latency"
+        )
+
+    def test_deferral_is_for_one_iteration_only(self):
+        """`pending` lives for a single iteration, so nothing can starve.
+
+        A deferred request meets an empty set next time and is admitted whether
+        or not the prefix it waited on actually materialised — which matters,
+        because the publisher may have been preempted or evicted meanwhile.
+        """
+        block_size = 4
+        engine = ChainEngine(
+            num_blocks=256, block_size=block_size, config=SchedulerConfig(watermark=0.0)
+        )
+        shared = list(range(20))
+        engine.add("first", shared + [80, 81], max_new=1)
+        engine.add("second", shared + [82, 83], max_new=1)
+
+        engine.step()
+        assert len(engine.scheduler.waiting) == 1
+        engine.step()
+        assert not engine.scheduler.waiting, "the deferred request must go in next"
+
+
 class TestCacheDoesNotChangeOutput:
     """A cache that returns wrong blocks still looks like a fast cache."""
 

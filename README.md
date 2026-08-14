@@ -45,7 +45,7 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 1 | Paged KV-cache memory manager (block table + allocator) | ✅ done |
 | 2 | Naive paged attention (correctness vs. unpaged baseline) | ✅ done |
 | 3 | Continuous-batching scheduler | ✅ done |
-| 4 | Radix-tree prefix cache with refcounted eviction | ⚠️ **incomplete** |
+| 4 | Radix-tree prefix cache with refcounted eviction | ✅ done |
 | 5 | Fused Triton paged-attention kernel | ⬜ |
 | 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
 | 6.5 | FastAPI front-end | ⬜ |
@@ -317,22 +317,121 @@ reasoning:
   either way. The tests assert no divergence *where the model was confident*,
   which is what a real bug would look like.
 
-## Phase 4 (incomplete): radix prefix cache
+## Phase 4: radix prefix cache
 
-The tree, reference counting, and LRU eviction are built and pass 28 unit tests
-including a randomised stress run. Blocks are keyed by exact token contents, the
-tree holds one reference per cached block, sequences take another on reuse, and
-eviction only ever considers blocks whose count is exactly 1 — so a block in use
-by a live sequence is structurally ineligible, not merely checked for.
+The tree, reference counting, and LRU eviction pass 26 unit tests in
+`test_prefix_cache.py`, plus 69 in the CPU oracle described below, including a
+randomised stress run. Blocks are keyed by exact token contents, the tree holds
+one reference per cached block, sequences take another on reuse, and eviction
+only ever considers blocks whose count is exactly 1 — so a block in use by a
+live sequence is structurally ineligible, not merely checked for.
 
-**`enable_prefix_cache` still defaults to `False`**, for one remaining reason:
+`enable_prefix_cache` now defaults to `True`. Getting there took two changes
+beyond the tree itself, and the second is the one that is easy to miss.
 
-1. **Blocks are inserted only when a request finishes.** Continuous batching
-   admits every queued request in the first iteration, so requests sharing a
-   prefix are all in flight before anything is cached, and the hit rate on the
-   `shared_prefix` workload is zero. The fix is to insert blocks as they become
-   full during prefill and decode, rather than at completion. This is a design
-   gap, not a defect, and it is still marked `xfail(strict=True)`.
+### Blocks are published while the request is still running
+
+Blocks used to enter the tree only when a request *finished*. Continuous
+batching admits queued requests as fast as blocks allow, so a group sharing a
+prefix is normally all in flight long before the first of them completes — and
+every one of them prefills the shared prefix from scratch. The measured hit
+rate on the `shared_prefix` workload was **exactly zero**.
+
+`Scheduler._publish_blocks` now runs after every forward pass. Two rules keep
+it safe, and both are load-bearing:
+
+* **Only full blocks.** A partial block still has slots to come, so its
+  contents are not final and its token key does not yet identify it. A block
+  that *is* full is never written again — appends only touch positions at or
+  past `num_tokens` — so publishing it mid-flight publishes something immutable.
+* **Only computed tokens.** `update` sets `num_computed_tokens` before
+  appending the token it just sampled, so at any other moment the last token
+  has no KV. Keying a block on a token whose slot was never written would let a
+  later request match it and read uninitialised memory as valid KV.
+
+Publishing mid-flight puts a *live* sequence's blocks in the tree, which is
+exactly what the reference counting was built for: the tree holds one reference
+and the sequence another, so eviction cannot touch them while the sequence runs.
+
+It does change what **preemption** is worth, though, and that took a second
+fix. A victim's blocks used to go straight back to the pool; now that they are
+usually published too, freeing its table only drops them to the tree's
+reference, which makes them *evictable* rather than *free*. Preempting a
+request can therefore release no memory at all. `_schedule_running` used to
+evict once before preempting and then preempt in a loop, which under that
+change would discard the entire running set while reclaimable blocks sat in the
+cache. It now retries eviction after every preemption, so the cheap source of
+memory is always exhausted before the expensive one.
+
+### Two requests cannot share a prefix neither of them has computed
+
+Publishing early is necessary but **not sufficient**, which the original
+diagnosis missed. Submit N requests sharing a prefix at once into a pool big
+enough for all of them and continuous batching admits every one in the *first*
+iteration — before any KV exists. Each still prefills the prefix independently
+and the hit rate is still zero.
+
+Letting the second request point at the first's blocks immediately is not an
+option. They go into the same forward pass, so it would be reading KV slots the
+first is writing *in the same kernel launch*, with no ordering between them —
+a data race, not an optimisation. Deferring by one iteration is the sound
+version of the same idea, and it is what `_first_uncached_chunk` does: a
+request whose first not-yet-cached block is already claimed by a request
+admitted this iteration waits one iteration, then reuses it instead.
+
+Measured on the CPU oracle (block size 16, eight requests over two groups,
+135-token prompts sharing a 126-token head — the shape of the `shared_prefix`
+workload, with exact integer KV rather than a model):
+
+| admission is staggered by | before | after |
+|---|---|---|
+| nothing — all admitted at once | 0.0% | **62.7%** |
+| `max_num_seqs=2` | 62.7% | 62.7% |
+| a 300-token budget | 0.0% | **62.7%** |
+| a second round against a warm cache | 47.8% | **79.1%** |
+
+The all-at-once case costs exactly the one predicted extra iteration (8 → 9)
+and saves 672 tokens of duplicated prefill. The `max_num_seqs=2` row is the
+control: it already staggered admission by itself, so it was already winning
+and does not move.
+
+Deferral cannot starve anything. `pending` lives for a single iteration, so a
+deferred request meets an empty set next time and is admitted whether or not
+the prefix it waited on actually materialised — which matters, because the
+publisher may have been preempted or evicted meanwhile.
+
+It does stop the queue rather than skipping past the deferred request, which
+costs an unrelated request behind it one iteration too. That is deliberate:
+FCFS-without-skip-ahead is the same rule admission already applies when a
+request does not fit the block pool or the token budget, and one scheduler with
+one queue discipline is easier to reason about than one with an exception.
+
+It is also disabled outright when the cache is off. Without a cache to publish
+into, the deferred request would re-prefill the prefix anyway, so holding it
+back buys nothing and costs an iteration of latency. Six scheduler tests caught
+that omission immediately, which is the argument for keeping `scheduler.py`
+torch-free: they run in 1.2 s.
+
+### Turning it on changed what "no leak" means
+
+Two Phase 3 engine tests failed the moment the cache became the default, both
+asserting that the pool returns to exactly full once every request finishes.
+That is no longer true, and should not be: the cache *retains* blocks after a
+request completes — that is the entire point of it — so 254 of 256 free, or 1
+of 6 in a deliberately tiny pool, is correct behaviour rather than a leak.
+
+The tests were not disabled or switched back to a cache-free engine. They now
+assert something strictly stronger, in two parts:
+
+* every block is accounted for as **free or cached**, so a block that is
+  neither — allocated, unreachable, never coming back — still fails;
+* **clearing the cache returns every one of them**, so the tree cannot be
+  holding a reference it will never release.
+
+Before changing the tests, the same invariant was checked on the CPU oracle
+across 20k randomised seeds, because "this failure is benign" is exactly the
+kind of claim that deserves evidence rather than an argument. Weakening a leak
+test to accommodate a leak would look identical from the outside.
 
 ### The correctness bug: admission mutated requests it then refused
 
@@ -381,9 +480,12 @@ torch-free, so it runs in the normal CPU suite.
 | 20k randomised seeds, cache off | 0 | 0 |
 | 20k seeds, cache on — before | 38 | 0 |
 | 20k seeds, cache on — after | **0** | **0** |
+| 20k seeds, cache on — with mid-flight publishing | **0** | **0** |
 
-Those seeds cover 5.0M reused tokens, 298k evictions, and 3558 seeds that
-preempt. `tests/test_prefix_cache_partial_prefill.py` covers what the oracle
+The last row re-runs the sweep against the publishing and staggering changes
+above; it covers 6.05M reused tokens and 79.8k evictions, so the new paths are
+exercised rather than merely present. The cache-off control is re-run alongside
+it every time, so pre-existing noise is never attributed to the new code. `tests/test_prefix_cache_partial_prefill.py` covers what the oracle
 cannot reach — the multi-token partial prefill (`query_len` 6 over a 70-token
 context) that only a cache hit produces — against a tiny random-weight Llama in
 float32, on CPU.
@@ -423,8 +525,21 @@ did not have, and the test that was failing was failing for a reason unrelated
 to them. A red test is evidence that something is wrong, not evidence about
 what.
 
-The default stays `False` until gap (1) is closed — a cache that never hits on
-the workload it exists for is not worth turning on.
+### One rejection this phase added
+
+A prompt longer than `max_num_batched_tokens` used to be accepted and then
+never scheduled: prefills are not chunked, so it failed the budget check every
+iteration, forever, with a completely free pool. It is now rejected at
+submission, the same way a request too large for the block pool already was —
+the precedent Phase 3 set for exactly this apparent-hang failure mode.
+
+Chunked prefill would lift the limit instead of rejecting, and remains a listed
+Phase 3 limitation rather than something quietly solved here. One corner is
+*not* closed: a request whose prompt fits the budget can still exceed it after
+preemption, since it re-enters needing prompt *plus* everything it generated.
+Rejecting on `prompt + max_new_tokens` would prevent that but would also refuse
+many requests that never get preempted, so the narrow check ships and the
+corner is recorded rather than papered over.
 
 ## Layout
 

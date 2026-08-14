@@ -33,6 +33,11 @@ Policy decisions taken here:
   in that iteration; that shows up as a tail-latency spike in Phase 6.
 * **Victims are chosen most-recent-first**, so the oldest requests keep making
   progress and FCFS order is preserved under pressure.
+* **Requests sharing an uncached prefix are not admitted together.** Two such
+  requests in one iteration each prefill the shared prefix, because neither has
+  computed it yet and they cannot read each other's KV within a single forward
+  pass. Deferring the second by one iteration lets it reuse the first's blocks
+  instead. See `_first_uncached_chunk`.
 """
 
 from __future__ import annotations
@@ -89,6 +94,12 @@ class Request:
     generated before it was preempted. Re-prefilling that whole context and
     sampling from the last position yields exactly the token the request would
     have produced had it never been preempted.
+
+    `num_published_blocks` is how many of this sequence's leading blocks the
+    prefix cache already holds. It exists so publishing stays cheap: without it,
+    every iteration would re-walk the tree path only to discover nothing new had
+    filled — a full descent per decode step on a long sequence. With it, the
+    walk happens once per `block_size` steps.
     """
 
     request_id: str
@@ -100,6 +111,7 @@ class Request:
     table: BlockTable | None = None
     num_computed_tokens: int = 0
     num_cached_tokens: int = 0
+    num_published_blocks: int = 0
     num_preemptions: int = 0
     first_token_time: float | None = None
     finish_time: float | None = None
@@ -318,11 +330,19 @@ class Scheduler:
 
             # A decode needs a new block only when crossing a block boundary.
             needed = request.table.blocks_needed_for(num_new)
-            if self.allocator.num_free_blocks < needed:
-                # Cached blocks are unused by definition; preemption discards
-                # work a live request already did. Always prefer the former.
-                self._evict_for(needed)
             while self.allocator.num_free_blocks < needed:
+                # Cached blocks are unused by definition; preemption discards
+                # work a live request already did. Always prefer the former —
+                # and retry it after *every* preemption, not just once up front.
+                # Now that blocks are published mid-flight, a victim's blocks
+                # frequently do not return to the pool at all: freeing its table
+                # drops them to the tree's reference alone, which makes them
+                # evictable rather than free. A single eviction pass would then
+                # preempt the whole running set while reclaimable blocks sat in
+                # the cache. This terminates because every `continue` strictly
+                # increases the free count and the cache is finite.
+                if self._evict_for(needed):
+                    continue
                 victim = self._pick_victim(protect_index=index)
                 if victim is None:
                     # Nothing left to take from: this request must itself yield.
@@ -357,6 +377,9 @@ class Scheduler:
         entirely.
         """
         preempted_now = {id(r) for r in output.preempted}
+        #: Token chunks that requests admitted *in this iteration* will compute
+        #: for the first time. See `_first_uncached_chunk`.
+        pending: set[tuple[int, ...]] = set()
         while self.waiting:
             if len(self.running) >= self.config.max_num_seqs:
                 break
@@ -396,10 +419,18 @@ class Scheduler:
             if self.allocator.num_free_blocks - needed < self.watermark_blocks:
                 break
 
+            # Hold back a request that would duplicate a prefill already
+            # starting this iteration; one iteration later it can reuse it.
+            chunk = self._first_uncached_chunk(request, match)
+            if chunk is not None and chunk in pending:
+                break
+
             # Admission can no longer fail, so this is the first point at which
             # the request may be touched.
             if match is not None:
                 self._adopt_cached_prefix(request, table, match)
+            if chunk is not None:
+                pending.add(chunk)
             num_tokens = request.num_uncomputed_tokens
 
             self.waiting.pop(0)
@@ -432,6 +463,49 @@ class Scheduler:
         # real query once the request it belongs to is admitted.
         return self.prefix_cache.match(candidate, record_stats=False)
 
+    def _first_uncached_chunk(
+        self, request: Request, match: "PrefixMatch | None"
+    ) -> tuple[int, ...] | None:
+        """The first block of tokens this admission would compute from scratch.
+
+        Used to keep two requests that share an *uncached* prefix from prefilling
+        it simultaneously. Publishing blocks as they fill (`_publish_blocks`)
+        lets a later request reuse an earlier one's work — but only if the
+        earlier one has actually run. Admitted in the same iteration, both
+        compute the shared prefix independently and neither can help the other,
+        which is precisely the case a batch-submitted benchmark produces.
+
+        The obvious alternative — letting the second request point at the
+        first's blocks right away — is a data race, not an optimisation. Both
+        requests go into one forward pass, so the second would be reading KV
+        slots the first is writing *in the same kernel launch*, with no ordering
+        between them. Deferring by one iteration is the only sound version of
+        the same idea: it costs the deferred request one iteration of latency
+        and saves it the entire shared prefill.
+
+        Returns None when there is nothing to arbitrate: no cache to publish
+        into, or less than a full block of fresh tokens to deduplicate. The
+        first of those matters — with the cache disabled the deferred request
+        would re-prefill the prefix anyway when it eventually ran, so holding it
+        back buys nothing and costs an iteration of latency. Deferral is only
+        ever worth it because publishing will have made reuse possible.
+
+        Starvation is not a risk: `pending` lives for a single iteration, so a
+        deferred request faces an empty set next time and is admitted whether or
+        not the prefix it was waiting on actually materialised.
+        """
+        if self.prefix_cache is None:
+            return None
+        start = match.num_blocks if match is not None and match.is_hit else 0
+        # The final token is excluded for the same reason `_match_cached_prefix`
+        # excludes it: a request needs at least one token left to run on.
+        usable = request.num_tokens - 1
+        lo = start * self.block_size
+        hi = lo + self.block_size
+        if hi > usable:
+            return None
+        return tuple(request.all_token_ids[lo:hi])
+
     def _blocks_to_admit(
         self, request: Request, table: BlockTable, match: "PrefixMatch | None"
     ) -> int:
@@ -461,7 +535,55 @@ class Scheduler:
         table.adopt_blocks(match.block_ids, match.num_tokens)
         request.num_computed_tokens = match.num_tokens
         request.num_cached_tokens = match.num_tokens
+        # These blocks came *from* the tree, so they are already published. The
+        # sequence's own reference (taken by `acquire`) now pins them there for
+        # as long as it runs.
+        request.num_published_blocks = match.num_blocks
         self.stats.total_cached_tokens_reused += match.num_tokens
+
+    def _publish_blocks(self, request: Request) -> int:
+        """Cache this request's newly filled blocks. Returns how many were new.
+
+        Called after every forward pass rather than at completion. Publishing
+        only on completion made the cache useless for the workload it exists
+        for: continuous batching admits queued requests as fast as blocks allow,
+        so a group of requests sharing a prefix is typically already in flight
+        before the first of them finishes, and every one of them prefills the
+        shared prefix from scratch.
+
+        Two rules make mid-flight publishing safe, and both are load-bearing:
+
+        * **Only full blocks.** A partially filled block still has slots to
+          come, so its contents are not final and its token key does not yet
+          identify it. `RadixPrefixCache.insert` drops the trailing partial
+          block; passing a whole number of blocks makes that explicit rather
+          than relying on it. Conversely, a block that *is* full is never
+          written again — appends only ever touch positions at or past
+          `num_tokens` — so publishing it mid-flight is publishing something
+          immutable.
+        * **Only computed tokens.** `update` sets `num_computed_tokens` before
+          appending the token it just sampled, so at any other moment the last
+          token has no KV. Keying a block on a token whose slot was never
+          written would let a later request match it and read uninitialised
+          memory as valid KV: a correct-looking hit with a wrong continuation.
+
+        Publishing mid-flight puts a *live* sequence's blocks in the tree, which
+        is exactly what reference counting was built for — the tree holds one
+        reference and the sequence another, so eviction (which only considers
+        blocks whose count is exactly 1) cannot touch them while the sequence
+        runs.
+        """
+        if self.prefix_cache is None or request.table is None:
+            return 0
+        num_full = request.num_computed_tokens // self.block_size
+        if num_full <= request.num_published_blocks:
+            return 0
+        newly_cached = self.prefix_cache.insert(
+            request.all_token_ids[: num_full * self.block_size],
+            request.table.block_ids,
+        )
+        request.num_published_blocks = num_full
+        return newly_cached
 
     def _evict_for(self, num_blocks: int) -> int:
         """Reclaim cached blocks to make room. Returns how many were freed."""
@@ -510,6 +632,12 @@ class Scheduler:
         """
         request.table.free()
         request.num_computed_tokens = 0
+        # Its blocks are no longer its own, and the ones it published may be
+        # evicted before it runs again. Re-publishing from scratch is a no-op
+        # for entries still in the tree and the right thing for those that are
+        # not; carrying the old count would skip republishing blocks the tree
+        # has since dropped.
+        request.num_published_blocks = 0
         request.status = RequestStatus.WAITING
         request.num_preemptions += 1
         self.running.remove(request)
@@ -540,6 +668,9 @@ class Scheduler:
             request = scheduled.request
             # Everything handed to the model this iteration now has KV.
             request.num_computed_tokens = request.num_tokens
+            # ...which is exactly the moment newly filled blocks become
+            # publishable, and the only moment they are. See `_publish_blocks`.
+            self._publish_blocks(request)
 
             if request.first_token_time is None:
                 request.first_token_time = now
@@ -558,22 +689,13 @@ class Scheduler:
         request.status = RequestStatus.FINISHED
         request.finish_time = now
         if request.table is not None:
-            # Insert *before* freeing: insertion takes the tree's own reference,
-            # so the blocks survive the release below instead of being handed
-            # straight back to the pool.
-            if self.prefix_cache is not None:
-                # Only tokens whose KV was actually written may be cached.
-                # `update` sets num_computed_tokens *before* appending the token
-                # it just sampled, so at this point exactly one trailing token
-                # has no KV in the cache. Publishing the full token list would
-                # key a block on a token whose KV slot was never filled, and a
-                # later request matching that block would read uninitialised
-                # memory as if it were valid KV -- reusing correctly and
-                # producing a completely wrong continuation.
-                computed = request.num_computed_tokens
-                self.prefix_cache.insert(
-                    request.all_token_ids[:computed], request.table.block_ids
-                )
+            # Publish *before* freeing: insertion takes the tree's own
+            # reference, so cached blocks survive the release below instead of
+            # being handed straight back to the pool. `update` has already
+            # published this request's full blocks; this call is the no-op that
+            # keeps `_finish` correct on its own terms rather than by relying on
+            # its caller having done it.
+            self._publish_blocks(request)
             request.table.free()  # blocks go back immediately, not at batch end
         if request in self.running:
             self.running.remove(request)

@@ -199,21 +199,48 @@ class TestPreemption:
         engine.allocator.check_invariants()
 
 
+def assert_pool_fully_recoverable(engine, total):
+    """No block is stranded: each is either free or held by the prefix cache.
+
+    "No leak" stopped meaning "the pool is full again" when the cache became
+    the default. The cache *retains* blocks after a request finishes — that is
+    the entire point of it, and those blocks are not lost: the tree holds one
+    reference and hands them to the next request that shares the prefix.
+
+    So the invariant is checked in two parts, which together are strictly
+    stronger than the old equality:
+
+    * every block is accounted for as free-or-cached, so a block that is
+      neither — allocated, unreachable, never coming back — still fails;
+    * clearing the cache returns every one of them, so the tree cannot be
+      quietly holding a reference it will never release.
+    """
+    cached = engine.cache_stats.num_blocks_cached if engine.cache_stats else 0
+    free = engine.allocator.num_free_blocks
+    assert free + cached == total, (
+        f"{free} free + {cached} cached != {total} total: "
+        f"{total - free - cached} block(s) stranded"
+    )
+    if engine.prefix_cache is not None:
+        engine.prefix_cache.check_invariants()
+        engine.prefix_cache.clear()
+        assert engine.allocator.num_free_blocks == total, (
+            "the cache did not release every block it held"
+        )
+    engine.allocator.check_invariants()
+
+
 class TestPoolHygiene:
     def test_no_leak_after_completion(self, paged, prompt_ids):
         engine = make_engine(paged, num_blocks=256)
-        before = engine.allocator.num_free_blocks
         engine.generate(prompt_ids, max_new_tokens=8)
-        assert engine.allocator.num_free_blocks == before
-        engine.allocator.check_invariants()
+        assert_pool_fully_recoverable(engine, 256)
 
     def test_no_leak_under_preemption(self, paged, prompt_ids):
         engine = make_engine(paged, num_blocks=6, max_num_batched_tokens=4096)
-        before = engine.allocator.num_free_blocks
         engine.generate(prompt_ids, max_new_tokens=20)
         assert engine.stats.num_preemptions > 0
-        assert engine.allocator.num_free_blocks == before
-        engine.allocator.check_invariants()
+        assert_pool_fully_recoverable(engine, 6)
 
 
 class TestArrivalsMidFlight:

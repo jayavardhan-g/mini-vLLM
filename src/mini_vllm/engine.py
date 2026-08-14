@@ -51,19 +51,19 @@ class ContinuousBatchingEngine:
         dtype: torch.dtype = torch.bfloat16,
         scheduler_config: SchedulerConfig | None = None,
         eos_token_id: int | None = None,
-        # OFF BY DEFAULT: Phase 4 is incomplete. One known problem left, see the
-        # README "Phase 4 (incomplete)" section: blocks are inserted only when a
-        # request finishes, and continuous batching admits every queued request
-        # in the first iteration, so requests sharing a prefix are all in flight
-        # before anything is cached and the hit rate on the shared_prefix
-        # workload is zero. Turning this on would cost memory and buy nothing
-        # until blocks are inserted as they fill.
+        # On by default as of the end of Phase 4. It was off while the cache
+        # could not actually hit on the workload it exists for: blocks were
+        # published only when a request finished, and continuous batching puts
+        # every queued request in flight before the first one completes.
+        # `Scheduler._publish_blocks` now publishes blocks as they fill, and
+        # `_first_uncached_chunk` keeps requests sharing an *uncached* prefix
+        # from prefilling it in the same iteration (they cannot help each other
+        # there — same forward pass, so it would be a read/write race).
         #
-        # The correctness bug that previously kept it off is fixed: admission
-        # used to take block references and set num_computed_tokens before the
-        # watermark check that could still refuse the request. See `Scheduler.
-        # _schedule_waiting` and tests/test_prefix_cache_oracle.py.
-        enable_prefix_cache: bool = False,
+        # Correctness rests on tests/test_prefix_cache_oracle.py, which drives
+        # the real scheduler against exact integer arithmetic rather than
+        # bfloat16, where a wrong block and a rounding difference look alike.
+        enable_prefix_cache: bool = True,
     ) -> None:
         self.model = model
         self.device = torch.device(device)

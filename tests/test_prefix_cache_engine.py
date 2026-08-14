@@ -91,7 +91,9 @@ def shared_ids(tokenizer):
 
 
 def make_engine(paged, enable_prefix_cache=True, num_blocks=2048):
-    # Explicit: the engine default is False while Phase 4 is incomplete.
+    # Passed explicitly even though it now matches the engine default, because
+    # half these tests need it off as a control and reading both at the call
+    # site is the point.
     return ContinuousBatchingEngine(
         paged,
         num_blocks=num_blocks,
@@ -111,13 +113,6 @@ class TestReuse:
         engine.generate([shared_ids[0]], max_new_tokens=4)
         assert engine.cache_stats.cached_tokens_reused > before
 
-    @pytest.mark.xfail(
-        reason="KNOWN GAP: blocks are inserted into the cache only when a request "
-               "finishes, but continuous batching admits all requests in the first "
-               "iteration, so concurrent requests sharing a prefix never see it "
-               "cached. Fix is to insert blocks as they fill, not at completion.",
-        strict=True,
-    )
     def test_shared_prefix_workload_has_real_hit_rate(self, paged, shared_ids):
         """The headline Phase 4 metric, on the multi-turn workload."""
         engine = make_engine(paged)
@@ -148,12 +143,6 @@ class TestReuse:
 
 
 class TestCorrectness:
-    @pytest.mark.xfail(
-        reason="KNOWN GAP: same insert-on-finish limitation as the hit-rate test - "
-               "the cache never hits within a single concurrent batch, so this "
-               "cannot yet assert what it is meant to assert.",
-        strict=True,
-    )
     def test_cache_does_not_change_output(self, paged, shared_ids, logits_fn):
         """Reused KV must produce the same tokens as freshly computed KV.
 
