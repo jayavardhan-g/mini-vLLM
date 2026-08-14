@@ -1,0 +1,508 @@
+{
+  "rounds": [
+    {
+      "naive": {
+        "name": "naive-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 7.365906805032864,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 287.1336898472426,
+        "total_throughput_tok_s": 490.774604632521,
+        "request_throughput_req_s": 4.344339515419273,
+        "ttft_s": {
+          "mean": 0.19494005157321226,
+          "p50": 0.20114416163414717,
+          "p90": 0.2819120781496167,
+          "p99": 0.2819120781496167
+        },
+        "tpot_s": {
+          "mean": 0.09870807529745232,
+          "p50": 0.09703657424363953,
+          "p90": 0.1223205480036565,
+          "p99": 0.13235109849233634
+        },
+        "latency_s": {
+          "mean": 6.315790250322607,
+          "p50": 6.508521487470716,
+          "p90": 7.3094215171877295,
+          "p99": 7.363065582707058
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "naive-gather",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      },
+      "fused": {
+        "name": "fused-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 0.7505737510509789,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 2817.844345127318,
+        "total_throughput_tok_s": 4816.315511884281,
+        "request_throughput_req_s": 42.634051557481875,
+        "ttft_s": {
+          "mean": 0.10196176124736667,
+          "p50": 0.10498935705982149,
+          "p90": 0.1478673000819981,
+          "p99": 0.1478673000819981
+        },
+        "tpot_s": {
+          "mean": 0.007279357498637039,
+          "p50": 0.006978579850696113,
+          "p90": 0.008451362327042543,
+          "p99": 0.008675470392098504
+        },
+        "latency_s": {
+          "mean": 0.5684339725339669,
+          "p50": 0.5689922125311568,
+          "p90": 0.7185121561400593,
+          "p99": 0.7485951310861856
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "fused-triton",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      }
+    },
+    {
+      "fused": {
+        "name": "fused-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 0.7499545451719314,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 2820.170920512421,
+        "total_throughput_tok_s": 4820.292140733996,
+        "request_throughput_req_s": 42.669252698060276,
+        "ttft_s": {
+          "mean": 0.1003320522577269,
+          "p50": 0.10333397763315588,
+          "p90": 0.14623587718233466,
+          "p99": 0.14623587718233466
+        },
+        "tpot_s": {
+          "mean": 0.0072856435305078265,
+          "p50": 0.006988308500155978,
+          "p90": 0.008462909804661738,
+          "p99": 0.008684948834752569
+        },
+        "latency_s": {
+          "mean": 0.5672078106217668,
+          "p50": 0.5674745825817809,
+          "p90": 0.7175164688378572,
+          "p99": 0.7479517195629888
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "fused-triton",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      },
+      "naive": {
+        "name": "naive-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 5.592382867122069,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 378.1929904038229,
+        "total_throughput_tok_s": 646.4149694136263,
+        "request_throughput_req_s": 5.722068885542473,
+        "ttft_s": {
+          "mean": 0.10034848438226618,
+          "p50": 0.10336444457061589,
+          "p90": 0.14602374914102256,
+          "p99": 0.14602374914102256
+        },
+        "tpot_s": {
+          "mean": 0.0708677160387335,
+          "p50": 0.07170209623156831,
+          "p90": 0.0802327304337642,
+          "p99": 0.08092856816016138
+        },
+        "latency_s": {
+          "mean": 4.577525024156785,
+          "p50": 4.764000699622557,
+          "p90": 5.536168068042025,
+          "p99": 5.589566359564197
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "naive-gather",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      }
+    },
+    {
+      "naive": {
+        "name": "naive-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 5.57493429700844,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 379.3766683734601,
+        "total_throughput_tok_s": 648.4381353049921,
+        "request_throughput_req_s": 5.739977961206016,
+        "ttft_s": {
+          "mean": 0.09963312659238,
+          "p50": 0.10261378297582269,
+          "p90": 0.14514026301912963,
+          "p99": 0.14514026301912963
+        },
+        "tpot_s": {
+          "mean": 0.07064668372860233,
+          "p50": 0.07148491352832376,
+          "p90": 0.07997238655862055,
+          "p99": 0.08063213579158827
+        },
+        "latency_s": {
+          "mean": 4.562995002728712,
+          "p50": 4.749133162316866,
+          "p90": 5.5188619662774725,
+          "p99": 5.572120951039251
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "naive-gather",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      },
+      "fused": {
+        "name": "fused-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 0.7445968640968204,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 2840.4632116809257,
+        "total_throughput_tok_s": 4854.9761277666885,
+        "request_throughput_req_s": 42.97627554316294,
+        "ttft_s": {
+          "mean": 0.09975762628891971,
+          "p50": 0.10273989452980459,
+          "p90": 0.14539536810480058,
+          "p99": 0.14539536810480058
+        },
+        "tpot_s": {
+          "mean": 0.00724308506581087,
+          "p50": 0.006958702836806575,
+          "p90": 0.008416160256620415,
+          "p99": 0.008642700135545238
+        },
+        "latency_s": {
+          "mean": 0.5637809728141292,
+          "p50": 0.5643335505155846,
+          "p90": 0.7125904206885025,
+          "p99": 0.742616304999683
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "fused-triton",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      }
+    },
+    {
+      "fused": {
+        "name": "fused-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 0.7426007590256631,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 2848.098354726983,
+        "total_throughput_tok_s": 4868.0262658808715,
+        "request_throughput_req_s": 43.09179543794963,
+        "ttft_s": {
+          "mean": 0.0999469469388714,
+          "p50": 0.10291248513385653,
+          "p90": 0.14602848212234676,
+          "p99": 0.14602848212234676
+        },
+        "tpot_s": {
+          "mean": 0.007219407860605902,
+          "p50": 0.006925167464865264,
+          "p90": 0.008404395562532183,
+          "p99": 0.00863148650812723
+        },
+        "latency_s": {
+          "mean": 0.5624085795643623,
+          "p50": 0.5629463780205697,
+          "p90": 0.7107123566325754,
+          "p99": 0.740646521190647
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "fused-triton",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      },
+      "naive": {
+        "name": "naive-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 5.577697230037302,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 379.18874273242966,
+        "total_throughput_tok_s": 648.1169290674861,
+        "request_throughput_req_s": 5.737134641814539,
+        "ttft_s": {
+          "mean": 0.09966507303761318,
+          "p50": 0.10264210205059499,
+          "p90": 0.14528506598435342,
+          "p99": 0.14528506598435342
+        },
+        "tpot_s": {
+          "mean": 0.07068658869562483,
+          "p50": 0.07152771704579489,
+          "p90": 0.08003764742606198,
+          "p99": 0.08069107895207567
+        },
+        "latency_s": {
+          "mean": 4.565437619028671,
+          "p50": 4.751943710027263,
+          "p90": 5.521561705647036,
+          "p99": 5.574900290931109
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "naive-gather",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      }
+    },
+    {
+      "naive": {
+        "name": "naive-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 5.578321852022782,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 379.1462837937667,
+        "total_throughput_tok_s": 648.0443574063672,
+        "request_throughput_req_s": 5.736492237068811,
+        "ttft_s": {
+          "mean": 0.09921228395251092,
+          "p50": 0.10217782901600003,
+          "p90": 0.1446152999997139,
+          "p99": 0.1446152999997139
+        },
+        "tpot_s": {
+          "mean": 0.07066517885235352,
+          "p50": 0.07151414912838774,
+          "p90": 0.07994258640090258,
+          "p99": 0.08059496963556
+        },
+        "latency_s": {
+          "mean": 4.564245032721374,
+          "p50": 4.750597522361204,
+          "p90": 5.521969443978742,
+          "p99": 5.575496535282582
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "naive-gather",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      },
+      "fused": {
+        "name": "fused-decode",
+        "model": "meta-llama/Llama-3.2-1B-Instruct",
+        "dtype": "bfloat16",
+        "device": "NVIDIA H200",
+        "num_requests": 32,
+        "wall_time_s": 0.7447335529141128,
+        "total_prompt_tokens": 1500,
+        "total_output_tokens": 2115,
+        "output_throughput_tok_s": 2839.9418714573676,
+        "total_throughput_tok_s": 4854.085042703728,
+        "request_throughput_req_s": 42.96838765325568,
+        "ttft_s": {
+          "mean": 0.09935443715949077,
+          "p50": 0.10232255840674043,
+          "p90": 0.14479769486933947,
+          "p99": 0.14479769486933947
+        },
+        "tpot_s": {
+          "mean": 0.007239288371763103,
+          "p50": 0.006944467637094746,
+          "p90": 0.008389583922437712,
+          "p99": 0.0086028161925061
+        },
+        "latency_s": {
+          "mean": 0.5633694524585735,
+          "p50": 0.5640935703413561,
+          "p90": 0.712749422644265,
+          "p99": 0.7427852962887846
+        },
+        "peak_memory_gb": 4.379157543182373,
+        "attention": "fused-triton",
+        "num_iterations": 96,
+        "num_preemptions": 0
+      }
+    }
+  ],
+  "median": {
+    "speedup": 7.49035924351069,
+    "speedup_method": "median of per-round paired ratios",
+    "per_round_speedups": [
+      9.813701577918055,
+      7.4569624294229495,
+      7.487184765102003,
+      7.511030876612052,
+      7.49035924351069
+    ],
+    "speedup_unpaired": 7.49035924351069,
+    "naive_output_throughput_tok_s": 379.1462837937667,
+    "fused_output_throughput_tok_s": 2839.9418714573676,
+    "naive_wall_time_s": 5.578321852022782,
+    "fused_wall_time_s": 0.7447335529141128
+  },
+  "token_agreement": {
+    "num_requests_compared": 32,
+    "num_divergent_requests": 12,
+    "num_confident_disagreements": 0,
+    "max_top2_gap": 0.125,
+    "near_tie_threshold": 0.5,
+    "divergences": [
+      {
+        "request_id": "r2",
+        "position": 35,
+        "length": 51,
+        "naive_token": 11,
+        "fused_token": 2391,
+        "top2_logit_gap": 0.0,
+        "near_tie": true
+      },
+      {
+        "request_id": "r7",
+        "position": 13,
+        "length": 42,
+        "naive_token": 30,
+        "fused_token": 1980,
+        "top2_logit_gap": 0.125,
+        "near_tie": true
+      },
+      {
+        "request_id": "r9",
+        "position": 53,
+        "length": 64,
+        "naive_token": 527,
+        "fused_token": 656,
+        "top2_logit_gap": 0.125,
+        "near_tie": true
+      },
+      {
+        "request_id": "r10",
+        "position": 40,
+        "length": 88,
+        "naive_token": 16048,
+        "fused_token": 43291,
+        "top2_logit_gap": 0.0,
+        "near_tie": true
+      },
+      {
+        "request_id": "r12",
+        "position": 6,
+        "length": 40,
+        "naive_token": 65647,
+        "fused_token": 46551,
+        "top2_logit_gap": 0.125,
+        "near_tie": true
+      },
+      {
+        "request_id": "r17",
+        "position": 61,
+        "length": 94,
+        "naive_token": 4332,
+        "fused_token": 1052,
+        "top2_logit_gap": 0.0,
+        "near_tie": true
+      },
+      {
+        "request_id": "r18",
+        "position": 48,
+        "length": 81,
+        "naive_token": 459,
+        "fused_token": 10507,
+        "top2_logit_gap": 0.0,
+        "near_tie": true
+      },
+      {
+        "request_id": "r23",
+        "position": 18,
+        "length": 71,
+        "naive_token": 49643,
+        "fused_token": 527,
+        "top2_logit_gap": 0.125,
+        "near_tie": true
+      },
+      {
+        "request_id": "r24",
+        "position": 6,
+        "length": 55,
+        "naive_token": 4860,
+        "fused_token": 2768,
+        "top2_logit_gap": 0.125,
+        "near_tie": true
+      },
+      {
+        "request_id": "r28",
+        "position": 21,
+        "length": 89,
+        "naive_token": 35300,
+        "fused_token": 68276,
+        "top2_logit_gap": 0.0,
+        "near_tie": true
+      },
+      {
+        "request_id": "r29",
+        "position": 3,
+        "length": 93,
+        "naive_token": 304,
+        "fused_token": 527,
+        "top2_logit_gap": 0.125,
+        "near_tie": true
+      },
+      {
+        "request_id": "r30",
+        "position": 12,
+        "length": 55,
+        "naive_token": 13918,
+        "fused_token": 5654,
+        "top2_logit_gap": 0.0,
+        "near_tie": true
+      }
+    ]
+  },
+  "config": {
+    "model": "meta-llama/Llama-3.2-1B-Instruct",
+    "num_requests": 32,
+    "max_new_tokens": 96,
+    "num_blocks": 4096,
+    "workload": "independent",
+    "device": "cuda",
+    "seed": 0,
+    "repeats": 5,
+    "output": "results/decode_kernel.json"
+  }
+}

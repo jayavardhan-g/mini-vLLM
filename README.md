@@ -46,7 +46,7 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 2 | Naive paged attention (correctness vs. unpaged baseline) | ✅ done |
 | 3 | Continuous-batching scheduler | ✅ done |
 | 4 | Radix-tree prefix cache with refcounted eviction | ✅ done |
-| 5 | Fused Triton paged-attention kernel | ⬜ |
+| 5 | Fused Triton paged-attention kernel (decode path) | ✅ done |
 | 6 | Benchmarking vs. HF baseline and vLLM | ⬜ |
 | 6.5 | FastAPI front-end | ⬜ |
 
@@ -60,19 +60,106 @@ once the hot path changes.
 
 | | output throughput |
 |---|---|
-| Phase 0 HF baseline | **647.0 tok/s** |
-| ours, continuous batching | 225.3 tok/s |
-| ours, static batching | 123.1 tok/s |
+| Phase 0 HF baseline | 645.7 tok/s |
+| ours, naive gather (through Phase 4) | 379.1 tok/s |
+| **ours, fused Triton decode** | **2839.9 tok/s** |
 
-**We are currently 2.9× slower than the baseline we exist to beat.** Phase 3's
-1.83× is an internal comparison — us against our own static runner — and does
-not change that. The cause is known and deliberate: Phase 2's gather is a
-Python loop over sequences, per layer, materialising KV each time. At 32
-sequences × 16 layers that is ~500 loop iterations and thousands of kernel
-launches per decode step, which is the 121 ms TPOT we measure.
+**4.4× the HF baseline**, from 2.9× slower before Phase 5. The baseline was
+re-measured on the same GPU minutes after the server run rather than quoted
+from the Phase 0 file — it came back at 645.7 tok/s against the 647.0 recorded
+then, so the machine was in the same state and the comparison is fair.
 
-Phase 5 is where that is fixed, which means the project's headline claim rests
-entirely on that phase. Stated here rather than discovered at Phase 6.
+Two caveats, because this number is the project's headline and it should not be
+read as more than it is:
+
+* The **clean, isolated result is the 7.49× kernel speedup** below: fused
+  against naive with the same weights, scheduler, pool and prompts, differing
+  only in which attention implementation decode calls. The 4.4× additionally
+  folds in continuous batching, and the two runs do not use identical output
+  length distributions. A like-for-like server comparison is Phase 6's job.
+* Prefill still runs the naive gather. Decode is where the time went, so this
+  moves the headline; it does not mean everything is fused.
+
+## Phase 5: the fused decode kernel
+
+`paged_attention_triton.py` replaces the Python gather on the decode path. One
+Triton program per (sequence, query head) walks that sequence's block table and
+reduces over its context with an online softmax, so the gathered KV is never
+materialised — the indirection happens in registers instead of in a loop of
+tensor indexing ops.
+
+Measured on 32 requests, five alternating rounds:
+
+| | naive gather | fused kernel |
+|---|---|---|
+| output throughput | 379.1 tok/s | **2839.9 tok/s** (7.49×) |
+| wall time | 5.58 s | **0.74 s** |
+| p50 latency | 4.752 s | **0.564 s** |
+| p99 latency | 5.575 s | **0.743 s** |
+| mean TTFT | 0.0997 s | 0.0999 s |
+
+**TTFT is unchanged, and that is the result being correct rather than a
+disappointment.** Time to first token is dominated by prefill, which this phase
+deliberately does not touch. A kernel that claimed to improve it would be
+evidence the measurement was wrong.
+
+### Why the reported speedup is a paired median
+
+Absolute throughput on this box drifts by ~1.5× as other users' jobs come and
+go — the naive arm alone measured 287, 378, 379, 379 and 379 tok/s across five
+rounds of the same command. Taking the median of each arm independently and
+dividing gave **4.77×** on one three-round run whose paired ratios were 7.61,
+4.76 and 7.51. The arms had simply been measured under different machine loads.
+
+The benchmark therefore alternates the two arms within each round and reports
+the **median of the per-round ratios**, so a transient neighbour job perturbs
+both arms together and cancels. Both numbers are written to the results JSON;
+the unpaired one is kept only so the difference stays visible.
+
+### Decode only, on purpose
+
+The kernel refuses any step where a sequence contributes more than one query
+token, and such steps fall back to the reference. During decode the single
+query sits at absolute position `context_len - 1`, so every key in the context
+is legal and causal masking reduces to a bounds check against `context_len`.
+That collapse is the reason the kernel is short enough to trust. It stops
+holding the moment a prefill enters the batch, which is why the dispatch
+predicate is a hard gate rather than a heuristic.
+
+There is also no split-K. At 32 sequences × 32 query heads there are already
+1024 programs, which fills an H200 at these batch sizes; flash-decoding's
+context partitioning would add a two-pass log-sum-exp rescale for occupancy
+this workload does not lack. It is recorded in the module docstring as the
+change to make if profiling ever shows the card idle on long contexts.
+
+### The tests were checked by breaking the kernel
+
+Three bugs in this kernel produce plausible output rather than a crash: reading
+the wrong KV head under GQA, attending to the stale tail of a partly-filled
+final block, and ignoring the block table. Each was introduced deliberately and
+the suite re-run — they fail 19, 19 and 19 of the 28 tests respectively.
+
+That last one is the one worth recording. It first failed only **2** tests,
+because `BlockAllocator` hands a lone sequence a *contiguous* run starting at
+block 0 — and at block 0 the logical and physical indices coincide, so a kernel
+that never reads the block table reads exactly the right data anyway. The tests
+now fragment the pool before every case and assert no sequence starts at block
+0. A test suite that passes for a kernel with the paging removed is not testing
+paging, and nothing but mutating the kernel would have revealed it.
+
+### Divergence from the naive path is 12 requests in 32, and it is fine
+
+Greedy decoding takes an argmax; the two paths reduce over the context in
+different orders; in bfloat16 the top two candidates are routinely closer than
+that difference. One flip changes every subsequent token, so a single coin toss
+shows up as a whole diverged request.
+
+Every divergence was graded by the model's confidence at the point it happened:
+**max top-2 logit gap 0.125 against a 0.5 near-tie threshold, and six of the
+twelve were exactly 0.0000** — the top two logits bitwise equal. Zero confident
+disagreements. The benchmark reports that classification rather than a raw
+count, because "20/32 identical" reads as a red flag when the real finding is
+that nothing disagreed anywhere the model had an opinion.
 
 ## Model
 
@@ -569,10 +656,15 @@ all-or-nothing within one forward pass, so the largest schedulable prompt is
 `max_num_batched_tokens` and over-long prompts are rejected at submission
 instead of being split.
 
-**The decode hot path is still the naive Phase 2 gather**, which is why the
-server is currently slower than the baseline. See "Where performance actually
-stands" — this is Phase 5's job and the only one of these that is on the
-critical path.
+**Prefill still runs the naive Python gather.** Phase 5 fused decode only. A
+step that mixes a prefill with other sequences' decodes falls back to the
+reference in full, so a busy server admitting requests continuously spends more
+of its steps on the slow path than these benchmarks' steady-state decode
+suggests. Fusing prefill needs the causal mask that decode's single query token
+lets the kernel skip.
+
+**There is no HTTP front-end yet** (Phase 6.5), so "server" currently means the
+engine's `step()` loop driven in-process.
 
 ## Layout
 
@@ -586,6 +678,7 @@ src/mini_vllm/
     block_table.py      per-sequence logical -> physical mapping
     kv_cache.py         the paged K/V tensors, plus capacity planning
     paged_attention.py  attention gathering scattered blocks (+ dense reference)
+    paged_attention_triton.py  fused decode kernel; the reference above is its bar
     prefix_cache.py     radix tree over KV blocks, refcounted with LRU eviction
     scheduler.py        continuous batching policy (no torch, exhaustively tested)
     engine.py           scheduler + paged model, one iteration loop
@@ -596,6 +689,7 @@ benchmarks/
     baseline_hf.py      Phase 0 naive HuggingFace generate() baseline
     fragmentation.py    Phase 1 naive-padding vs paged allocation
     continuous_batching.py  Phase 3 static vs continuous scheduling
+    decode_kernel.py    Phase 5 fused vs naive decode, paired to cancel host load
 scripts/env.sh          storage layout for this host (source before running)
 tests/                  pytest suite (CPU-only unless marked `gpu`)
 ```
