@@ -161,7 +161,28 @@ class ChainEngine:
         self.allocator.check_invariants()
         if self.prefix_cache is not None:
             self.prefix_cache.check_invariants()
+        self.assert_no_stranded_blocks()
         return outputs
+
+    def assert_no_stranded_blocks(self) -> None:
+        """Every block is free or held by the tree; nothing is lost in between.
+
+        Once the cache became the default, "no leak" stopped meaning "the pool
+        is full again" — the cache legitimately retains blocks after a request
+        finishes. A block that is *neither* free nor cached is the real failure:
+        allocated, unreachable, never coming back.
+
+        Asserted here so every oracle test and every sweep seed checks it, which
+        is what makes it cheap enough to be worth having. The equivalent check
+        on the engine needs a GPU and minutes; this one costs nothing.
+        """
+        cached = self.prefix_cache.stats.num_blocks_cached if self.prefix_cache else 0
+        free = self.allocator.num_free_blocks
+        total = self.allocator.num_blocks
+        assert free + cached == total, (
+            f"pool leak: {free} free + {cached} cached != {total} total, "
+            f"so {total - free - cached} block(s) are stranded"
+        )
 
 
 class TestAdmissionIsAtomic:
