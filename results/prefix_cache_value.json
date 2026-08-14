@@ -1,0 +1,79 @@
+{
+  "device": "NVIDIA H200",
+  "model": "meta-llama/Llama-3.2-1B-Instruct",
+  "prefill_scaling": [
+    {
+      "tokens": 128,
+      "prefill_ms": 15.638566110283136,
+      "regime": "overhead-bound"
+    },
+    {
+      "tokens": 256,
+      "prefill_ms": 15.220270026475191,
+      "regime": "overhead-bound"
+    },
+    {
+      "tokens": 512,
+      "prefill_ms": 15.547120943665504,
+      "regime": "overhead-bound"
+    },
+    {
+      "tokens": 1024,
+      "prefill_ms": 19.113783026114106,
+      "regime": "overhead-bound"
+    },
+    {
+      "tokens": 2048,
+      "prefill_ms": 49.82385807670653,
+      "regime": "compute-bound"
+    },
+    {
+      "tokens": 4096,
+      "prefill_ms": 173.99249295704067,
+      "regime": "compute-bound"
+    },
+    {
+      "tokens": 8192,
+      "prefill_ms": 665.5953468289226,
+      "regime": "compute-bound"
+    },
+    {
+      "tokens": 16384,
+      "prefill_ms": 2301.543140085414,
+      "regime": "compute-bound"
+    }
+  ],
+  "cache_value": [
+    {
+      "context_tokens": 512,
+      "uncached_ms": 15.464961994439363,
+      "cached_ms": 15.483113005757332,
+      "speedup": 0.9988276897991238
+    },
+    {
+      "context_tokens": 1024,
+      "uncached_ms": 19.061920000240207,
+      "cached_ms": 15.978491865098476,
+      "speedup": 1.1929736649224578
+    },
+    {
+      "context_tokens": 2048,
+      "uncached_ms": 49.77491591125727,
+      "cached_ms": 17.0227219350636,
+      "speedup": 2.9240280197922
+    },
+    {
+      "context_tokens": 4096,
+      "uncached_ms": 173.91391610726714,
+      "cached_ms": 28.2227611169219,
+      "speedup": 6.162186448971898
+    },
+    {
+      "context_tokens": 8192,
+      "uncached_ms": 665.548246121034,
+      "cached_ms": 89.76579504087567,
+      "speedup": 7.414274510886586
+    }
+  ],
+  "compute_bound_from_tokens": 2048
+}
