@@ -29,9 +29,12 @@ export MINI_VLLM_ARTIFACTS="$WARM/mini-vllm-artifacts"
 
 mkdir -p "$TMPDIR" "$PIP_CACHE_DIR" "$MINI_VLLM_ARTIFACTS"
 
-# Triton's kernel cache is deliberately NOT redirected. It is ~1.4 MB of many
-# small files read on every kernel launch, and local disk suits that access
-# pattern better than NFS. Phase 5 autotuning will exercise it heavily.
+# Triton's kernel cache is deliberately NOT redirected. It is many small files
+# read on every kernel launch, and local disk suits that access pattern better
+# than NFS. Measured at 13 MB after Phase 5 — larger than the 1.4 MB estimated
+# before the kernel existed, but still small enough for /data's quota. The
+# Phase 5 kernel does not autotune, so this grows with distinct launch
+# configurations rather than with runs.
 
 echo "mini_vllm env:"
 echo "  TMPDIR                = $TMPDIR"

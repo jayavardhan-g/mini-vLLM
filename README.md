@@ -53,8 +53,8 @@ Client → HTTP front-end (FastAPI/asyncio)
 Phase 6.5 is not in the original build plan: the architecture and definition of
 done both call for an HTTP server, but no phase created one. It is scheduled
 after benchmarking deliberately — it is a thin async wrapper over the engine's
-existing `step()` loop, and building it before Phase 5 would mean rewriting it
-once the hot path changes.
+existing `step()` loop, and building it before Phase 5 would have meant
+rewriting it once the hot path changed, which is exactly what Phase 5 then did.
 
 ### Where performance actually stands
 
@@ -374,6 +374,12 @@ so only scheduling differs (32 requests, output lengths 19–96):
 The win comes from output-length *variance* — with uniform lengths static
 batching wastes nothing, the same lesson the Phase 1 fragmentation numbers
 taught.
+
+**These figures predate Phase 5 and are kept as recorded.** The same naive
+configuration measured 379.1 tok/s during the Phase 5 run rather than the
+225.3 here — host-load drift on a shared box, not a code change, and the
+reason the Phase 5 benchmark reports paired ratios instead of absolute
+numbers. Compare within a table here, not across sessions.
 
 **Peak memory goes up, not down**, and that is worth stating plainly because
 the naive expectation is the opposite. Blocks are returned the instant a
