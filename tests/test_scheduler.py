@@ -143,13 +143,38 @@ class TestAdmission:
         with pytest.raises(RequestTooLargeError):
             s.add_request(make_request("big", prompt_len=20, max_new_tokens=4))
 
+    def test_rejects_prompt_larger_than_the_token_budget(self):
+        """Prefills are not chunked, so such a prompt can never be scheduled.
+
+        Regression, and the same apparent-hang class as the block check above:
+        it was accepted and then waited forever with a completely free pool,
+        because `_schedule_waiting` breaks on the budget every iteration and no
+        preemption can lower a *prompt's* length.
+        """
+        s = make_scheduler(num_blocks=64, max_num_batched_tokens=32)
+        with pytest.raises(RequestTooLargeError, match="never be scheduled"):
+            s.add_request(make_request("wordy", prompt_len=100, max_new_tokens=1))
+        assert not s.waiting
+
+    def test_accepts_prompt_that_exactly_fills_the_budget(self):
+        """The boundary is a real one: at the limit it still runs in one pass."""
+        s = make_scheduler(num_blocks=64, max_num_batched_tokens=32)
+        s.add_request(make_request("exact", prompt_len=32, max_new_tokens=1))
+        assert len(s.schedule().scheduled) == 1
+
     def test_fcfs_does_not_skip_ahead(self):
-        """A big request at the head must not be leapfrogged by a small one."""
-        s = make_scheduler(num_blocks=64, max_num_batched_tokens=8)
+        """A big request at the head must not be leapfrogged by a small one.
+
+        The budget is consumed by an *admitted* request rather than by an
+        unschedulable one: a prompt larger than the whole budget is now rejected
+        at submission, so it can no longer be used to set this scene.
+        """
+        s = make_scheduler(num_blocks=64, max_num_batched_tokens=24)
+        s.add_request(make_request("first", prompt_len=20))
         s.add_request(make_request("big", prompt_len=20))
         s.add_request(make_request("small", prompt_len=2))
         out = s.schedule()
-        assert out.is_empty  # 'big' does not fit; 'small' waits its turn
+        assert [sch.request.request_id for sch in out.scheduled] == ["first"]
         assert [r.request_id for r in s.waiting] == ["big", "small"]
 
 

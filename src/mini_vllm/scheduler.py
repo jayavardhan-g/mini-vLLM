@@ -48,13 +48,27 @@ from .prefix_cache import PrefixMatch, RadixPrefixCache
 
 
 class RequestTooLargeError(ValueError):
-    """A request can never fit in the pool, even running completely alone.
+    """A request can never run, even completely alone.
 
     Raised at submission rather than discovered during scheduling. Without this
-    check such a request waits forever: every iteration finds too few blocks,
+    check such a request waits forever: every iteration finds it unrunnable,
     nothing can be preempted to help, and the scheduler spins making no
     progress while reporting unfinished work. Failing loudly at the door is the
     difference between a clear error and an apparent hang.
+
+    There are two independent ways to be too large, and both are checked:
+
+    * **Blocks.** Prompt plus maximum output needs more of the pool than exists.
+    * **Token budget.** The prompt alone exceeds `max_num_batched_tokens`.
+      Prefills are not chunked, so a prompt that cannot fit one iteration's
+      budget can never be scheduled — with a completely free pool. Chunked
+      prefill would lift this limit instead of rejecting; it is a known Phase 3
+      limitation, deliberately not solved here.
+
+    One corner is knowingly left open: a request whose *prompt* fits the budget
+    can still exceed it after preemption, since it re-enters needing the prompt
+    plus everything it generated. Rejecting on prompt + max_new_tokens would
+    close it, but would also refuse many requests that never get preempted.
     """
 
 
@@ -249,6 +263,15 @@ class Scheduler:
                 f"output tokens at block_size {self.block_size}), but only "
                 f"{capacity} are usable ({self.allocator.num_blocks} total, "
                 f"{self.watermark_blocks} reserved by watermark)"
+            )
+        # Measured against the *prompt*, not the whole request: output tokens
+        # arrive one per iteration and so are never all in one budget.
+        budget = self.config.max_num_batched_tokens
+        if len(request.prompt_token_ids) > budget:
+            raise RequestTooLargeError(
+                f"request {request.request_id!r} has a {len(request.prompt_token_ids)}"
+                f"-token prompt, but max_num_batched_tokens is {budget} and "
+                f"prefills are not chunked, so it can never be scheduled"
             )
         request.status = RequestStatus.WAITING
         self.waiting.append(request)
