@@ -178,8 +178,21 @@ export TMPDIR=/mnt/warm_storage/jayavardhan/tmp
 export PIP_CACHE_DIR=/mnt/warm_storage/jayavardhan/tools/pip-cache
 
 mamba create -y -p /mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref python=3.11
-/mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref/bin/pip install "vllm==0.26.0"
+/mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref/bin/pip install "vllm==0.26.0" ninja
 ```
+
+**`ninja` is not optional and vLLM does not declare it.** flashinfer JIT-compiles
+its top-k/top-p sampler during engine start-up; without ninja on PATH that fails
+with `FileNotFoundError: [Errno 2] No such file or directory: 'ninja'`, and what
+surfaces is `RuntimeError: Engine core initialization failed` several hundred
+traceback lines later. Installing it into the env is not enough on its own —
+put that env's `bin` on `PATH` when launching, since the JIT shells out by name.
+
+One more failure worth recognising on this box: vLLM's memory profiler asserts
+that free GPU memory has not *grown* during init, so a neighbour releasing a
+large allocation at the wrong moment aborts start-up with `Error in memory
+profiling. Initial free memory 31.53 GiB, current free memory 130.71 GiB`. It is
+not a misconfiguration — relaunch.
 
 It is a **separate** env on purpose: `vllmmini` is the environment every number
 in the README was measured in, and vLLM brings a large dependency set that would
