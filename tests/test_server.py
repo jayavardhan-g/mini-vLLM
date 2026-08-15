@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient
 from test_prefix_cache_oracle import VOCAB, ChainEngine, reference
 
 from mini_vllm.scheduler import SchedulerConfig
-from mini_vllm.server import EngineLoop, build_app
+from mini_vllm.server import EngineLoop, build_app, warmup
 
 BLOCK_SIZE = 16
 
@@ -176,6 +176,24 @@ def test_stats_reports_the_pool_and_the_scheduler():
     assert stats["scheduler"]["num_finished"] == 1
     assert stats["iterations"] >= 8
     assert stats["prefix_cache"] is not None
+
+
+def test_warmup_leaves_no_trace():
+    """The throwaway request must not show up in the pool, the stats or the cache.
+
+    A warmup that leaked blocks would shrink the pool by a little on every
+    restart, and one that left its counters behind would make the first /stats
+    of a fresh server a lie.
+    """
+    engine = ServerEngine(num_blocks=64, block_size=BLOCK_SIZE)
+    warmup(engine)
+
+    assert engine.allocator.num_free_blocks == engine.allocator.num_blocks
+    assert engine.scheduler.stats.num_finished == 0
+    assert engine.scheduler.stats.num_iterations == 0
+    assert engine.cache_stats.num_blocks_cached == 0
+    assert not engine.scheduler.has_unfinished_requests()
+    engine.allocator.check_invariants()
 
 
 # --- the loop itself, without HTTP in the way ---------------------------------

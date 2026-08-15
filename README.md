@@ -48,10 +48,10 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 4 | Radix-tree prefix cache with refcounted eviction | ✅ done |
 | 5 | Fused Triton paged-attention kernel (decode path) | ✅ done |
 | 6 | Benchmarking vs. HF baseline | ✅ done |
-| 6.5 | FastAPI front-end | ⬜ |
+| 6.5 | FastAPI front-end | ✅ done (non-streaming; SSE still to come) |
 
 Phase 6.5 is not in the original build plan: the architecture and definition of
-done both call for an HTTP server, but no phase created one. It is scheduled
+done both call for an HTTP server, but no phase created one. It was scheduled
 after benchmarking deliberately — it is a thin async wrapper over the engine's
 existing `step()` loop, and building it before Phase 5 would have meant
 rewriting it once the hot path changed, which is exactly what Phase 5 then did.
@@ -87,6 +87,86 @@ Two things this number is, and is not:
   *kernel*.
 * Prefill still runs the naive gather. Decode is where the time went, so this
   moves the headline; it does not mean everything is fused.
+
+## Phase 6.5: the HTTP front end
+
+`src/mini_vllm/server.py`. `POST /generate`, plus `/health` and `/stats`.
+
+```bash
+CUDA_VISIBLE_DEVICES=7 python -m mini_vllm.server --port 8000
+
+curl -s localhost:8000/generate -H 'content-type: application/json' \
+     -d '{"prompt": "The capital of France is", "max_tokens": 32}'
+```
+
+```json
+{"request_id": "f634...", "text": " Paris. The Eiffel Tower is located in Paris...",
+ "prompt_tokens": 6, "output_tokens": 32, "finish_reason": "length",
+ "ttft": 0.036, "latency": 0.71, "tpot": 0.0151,
+ "num_preemptions": 0, "num_cached_tokens": 0}
+```
+
+**The engine is not made concurrent, and that is the whole design.** Every
+invariant in the block pool and the radix tree assumes a single caller of
+`step()`. What this layer adds is concurrent *waiting*: many HTTP handlers
+suspend on their own request while one background task drives `step()` and
+resolves each future as its request finishes. Handlers and that task are
+coroutines on one event loop, and the loop never awaits inside a step, so
+`add_request` can only ever interleave between steps — which is exactly where
+the scheduler documents it as safe. No locks, no threads, no second caller.
+
+Eight concurrent curls against the live server reach `max_running: 8` in
+`/stats`, so requests genuinely share iterations rather than queueing: TTFT
+30–52 ms for seven of the eight, 11.4–15.1 ms per output token, 0.59–1.11 s
+end to end for 48 tokens each. `/stats` afterwards shows 4070 of 4096 blocks
+free — the 26 held back are the prefix cache doing its job, not a leak.
+
+### The first request paid 17 seconds for everyone else
+
+Measured on the first version, which had no warmup: the first request through a
+fresh server took **17.0 s** end to end — 2.72 s to its first token, then 462 ms
+per token. The identical request against a warmed server takes **0.36 s**: 21.7
+ms to first token, 10.9 ms per token. Same 32 tokens, same text, 47× the
+latency. None of that is model work. It is CUDA context creation, cuBLAS
+handles, and the Triton decode kernel compiling for its first shape, all landing
+on whichever request happens to arrive first.
+
+`warmup()` runs one throwaway 8-token request through prefill and several decode
+steps at startup, then drops its cache entry and zeroes the stats so `/stats`
+does not open on a lie. `--no-warmup` disables it.
+
+### What the HTTP layer can get wrong
+
+None of it is numerics, and all of it looks like a hang or a 500 rather than a
+wrong answer — so it is tested against the hash-chain oracle from Phase 4 on
+CPU, in seconds, rather than against bfloat16 on a GPU in minutes:
+
+* **Admission rejections must be a 4xx.** A prompt over
+  `max_num_batched_tokens` can never be scheduled, so it comes back **413** with
+  the scheduler's own explanation, not a traceback and a 500. Retrying the same
+  request id after a rejection has to work, which means nothing may be
+  registered until admission has accepted.
+* **A client that hangs up must have its request aborted.** Otherwise the engine
+  keeps decoding for nobody, holding blocks and preempting requests that do have
+  a caller.
+* **A dead engine loop must fail every pending future.** Without that, the first
+  failure is invisible and every request after it waits forever — the failure
+  mode that reads as a hang in production. `/health` reports the stored failure.
+
+The tests were checked by breaking the server, the same way the Phase 5 kernel
+tests were. Four mutations: dropping the per-iteration `await`, forgetting the
+abort, resolving futures without removing them from the pending map, and
+registering a future before admission can reject it. Two of them passed against
+the first version of the suite, and one was caught only by the suite hanging —
+the abort test and the pending-map test exist because of that pass.
+
+### Streaming is not here yet
+
+`step()` already produces one token per running sequence per iteration, so SSE
+falls out of this same loop. What it needs is a per-token callback, which the
+engine does not expose — and adding one changes `step()`'s output contract,
+which every benchmark in `results/` depends on. It lands as its own change
+rather than riding along with the front end.
 
 ## Phase 6: benchmarking
 
@@ -331,6 +411,12 @@ CUDA_VISIBLE_DEVICES="" pytest -m "not gpu"
 nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv
 
 CUDA_VISIBLE_DEVICES=7 pytest -m gpu
+
+# Phase 6.5: serve it. Loading weights over NFS takes a few minutes before the
+# port opens; /health is the thing to poll.
+CUDA_VISIBLE_DEVICES=7 python -m mini_vllm.server --port 8000
+curl -s localhost:8000/generate -H 'content-type: application/json' \
+     -d '{"prompt": "The capital of France is", "max_tokens": 32}'
 
 # Phase 0 baseline
 CUDA_VISIBLE_DEVICES=7 python benchmarks/baseline_hf.py \
@@ -779,6 +865,14 @@ the narrow check is the one that ships.
 
 Collected here because they are referenced from several phase sections above
 and were otherwise only findable by reading all of them.
+
+**The server does not stream, and runs as one process.** `POST /generate`
+returns the whole completion; SSE needs a per-token callback the engine does not
+expose (Phase 6.5 above). And because `configure_torch_runtime()` must be
+applied before the first forward pass — it is worth 33× on decode — the server
+runs a single in-process uvicorn worker. Multiple workers would each need their
+own copy of the weights and their own block pool anyway; scaling out is a
+different design, not a flag.
 
 **A preempted request can still exceed the token budget.** The submission check
 measures the *prompt*, but preemption is by recompute, so a request re-enters

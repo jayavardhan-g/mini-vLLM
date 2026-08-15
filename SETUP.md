@@ -146,7 +146,18 @@ CUDA_VISIBLE_DEVICES="" $PY -m pytest -m "not gpu" -q
 # immediately before launching. See "Picking a GPU" above.
 CUDA_VISIBLE_DEVICES=7 $PY -m pytest -m gpu -q
 CUDA_VISIBLE_DEVICES=7 $PY -u benchmarks/serving.py --repeats 5
+
+# The HTTP server. Expect ~5 minutes before the port opens: importing torch and
+# loading weights over NFS dominates, and the startup warmup runs after that.
+# Poll /health rather than guessing.
+CUDA_VISIBLE_DEVICES=7 PYTHONPATH=src $PY -u -m mini_vllm.server --port 8000
 ```
+
+`PYTHONPATH=src` is only needed if the package is not installed in the env; with
+`pip install -e .` the module is importable as it stands. Run one process, not
+several workers: `configure_torch_runtime()` is applied in the parent before the
+model is built, and a spawned worker would inherit neither it nor the weights
+already resident on the card.
 
 Use `python -u` and do not pipe a long run through `tail` or `grep`: both
 block-buffer to a non-terminal, so nothing appears until the process exits and
