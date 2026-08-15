@@ -163,7 +163,43 @@ Use `python -u` and do not pipe a long run through `tail` or `grep`: both
 block-buffer to a non-terminal, so nothing appears until the process exits and
 a hang becomes indistinguishable from slow progress.
 
-## If you ever want real vLLM alongside this
+## Real vLLM, as an upper-bound reference
+
+| | |
+|---|---|
+| Conda env name | `vllm-ref` |
+| Env path | `/mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref` |
+| Python | 3.11 |
+| vLLM | 0.26.0 (pins `torch==2.11.0`, the same torch this project uses) |
+
+```bash
+source /mnt/warm_storage/jayavardhan/tools/miniforge3/etc/profile.d/conda.sh
+export TMPDIR=/mnt/warm_storage/jayavardhan/tmp
+export PIP_CACHE_DIR=/mnt/warm_storage/jayavardhan/tools/pip-cache
+
+mamba create -y -p /mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref python=3.11
+/mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref/bin/pip install "vllm==0.26.0"
+```
+
+It is a **separate** env on purpose: `vllmmini` is the environment every number
+in the README was measured in, and vLLM brings a large dependency set that would
+invalidate those benchmarks silently rather than loudly.
+
+Running the comparison — both servers stay up on one card, and
+`benchmarks/vllm_reference.py` alternates rounds between them:
+
+```bash
+VLLM_PY=/mnt/warm_storage/jayavardhan/tools/conda-envs/vllm-ref/bin/python
+
+CUDA_VISIBLE_DEVICES=7 PYTHONPATH=src $PY -u -m mini_vllm.server --port 8000
+CUDA_VISIBLE_DEVICES=7 $VLLM_PY -m vllm.entrypoints.openai.api_server \
+    --model meta-llama/Llama-3.2-1B-Instruct --port 8001 \
+    --gpu-memory-utilization 0.15          # leave room for ours on the same card
+
+$PY -u benchmarks/vllm_reference.py --repeats 5
+```
+
+### Which vLLM versions can coexist with this torch
 
 Checked in Phase 6, recorded so nobody has to work it out again. vLLM pins torch
 exactly, so only some versions can coexist with this build:

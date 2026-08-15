@@ -1,0 +1,346 @@
+{
+  "median_ratio_ours_over_vllm": 0.16462444371350146,
+  "ratios": [
+    0.16462444371350146,
+    0.16177812031770852,
+    0.18872778980367966,
+    0.1722379829186452,
+    0.15388791135285773
+  ],
+  "num_requests": 32,
+  "max_new_tokens": 128,
+  "vllm": [
+    {
+      "name": "vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 0.6695123100653291,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 6117.886017062665,
+      "total_throughput_tok_s": 8358.322790889324,
+      "request_throughput_req_s": 47.79598450830207,
+      "ttft_s": {
+        "mean": 0.15967282346537104,
+        "p50": 0.1649244980653748,
+        "p90": 0.1725523212691769,
+        "p99": 0.17321650159545243
+      },
+      "tpot_s": {
+        "mean": 0.0037201651301318377,
+        "p50": 0.0037289760038843305,
+        "p90": 0.0037923237770854487,
+        "p99": 0.0038254409748694207
+      },
+      "latency_s": {
+        "mean": 0.6321337949921144,
+        "p50": 0.6329286944819614,
+        "p90": 0.6424082153476774,
+        "p99": 0.6497241271124221
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8081/v1/completions"
+    },
+    {
+      "name": "vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 0.6810138891451061,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 6014.561619502081,
+      "total_throughput_tok_s": 8217.159868831457,
+      "request_throughput_req_s": 46.98876265236001,
+      "ttft_s": {
+        "mean": 0.18264869497943437,
+        "p50": 0.18229661008808762,
+        "p90": 0.20150458235293628,
+        "p99": 0.20384005233412608
+      },
+      "tpot_s": {
+        "mean": 0.0036076427331720442,
+        "p50": 0.0036196379324670617,
+        "p90": 0.0036840439189269433,
+        "p99": 0.0036994157923114167
+      },
+      "latency_s": {
+        "mean": 0.640819322092284,
+        "p50": 0.6420816900208592,
+        "p90": 0.6621385774575174,
+        "p99": 0.6699808827787638
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8081/v1/completions"
+    },
+    {
+      "name": "vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 0.7092272308655083,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 5775.299962751613,
+      "total_throughput_tok_s": 7890.277976454597,
+      "request_throughput_req_s": 45.119530958996975,
+      "ttft_s": {
+        "mean": 0.17554567708430113,
+        "p50": 0.174224317423068,
+        "p90": 0.21334332737606018,
+        "p99": 0.22102675042347983
+      },
+      "tpot_s": {
+        "mean": 0.003699320669819447,
+        "p50": 0.0037064337717941194,
+        "p90": 0.0037708304325617323,
+        "p99": 0.0037813833922580413
+      },
+      "latency_s": {
+        "mean": 0.6453594021513709,
+        "p50": 0.644666109001264,
+        "p90": 0.6795265185181052,
+        "p99": 0.6933810543478467
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8081/v1/completions"
+    },
+    {
+      "name": "vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 0.7145078140310943,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 5732.617501957436,
+      "total_throughput_tok_s": 7831.964731678177,
+      "request_throughput_req_s": 44.78607423404247,
+      "ttft_s": {
+        "mean": 0.15790077848214423,
+        "p50": 0.16028768452815711,
+        "p90": 0.19436723457183688,
+        "p99": 0.1999206346576102
+      },
+      "tpot_s": {
+        "mean": 0.003864229874633616,
+        "p50": 0.0038625063937465388,
+        "p90": 0.0039864805604030535,
+        "p99": 0.004005004249670814
+      },
+      "latency_s": {
+        "mean": 0.6486579725606134,
+        "p50": 0.6499619304668158,
+        "p90": 0.6954514204757288,
+        "p99": 0.7056878604646772
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8081/v1/completions"
+    },
+    {
+      "name": "vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 0.6199871089775115,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 6606.588976914634,
+      "total_throughput_tok_s": 9025.994119827708,
+      "request_throughput_req_s": 51.61397638214558,
+      "ttft_s": {
+        "mean": 0.11167489032959566,
+        "p50": 0.10584114107768983,
+        "p90": 0.13300085451919585,
+        "p99": 0.14257834343472495
+      },
+      "tpot_s": {
+        "mean": 0.003674465435209655,
+        "p50": 0.0036874983577043054,
+        "p90": 0.003733592604536299,
+        "p99": 0.003744941566077127
+      },
+      "latency_s": {
+        "mean": 0.5783320006012218,
+        "p50": 0.5722381595987827,
+        "p90": 0.6017973568756133,
+        "p99": 0.6175124338804744
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8081/v1/completions"
+    }
+  ],
+  "ours": [
+    {
+      "name": "mini-vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 4.066907045897096,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 1007.1535822615504,
+      "total_throughput_tok_s": 1375.9842398280362,
+      "request_throughput_req_s": 7.868387361418362,
+      "ttft_s": {
+        "mean": 1.0860167314385762,
+        "p50": 1.0884364269440994,
+        "p90": 1.1123420264339074,
+        "p99": 1.1146651665703393
+      },
+      "tpot_s": {
+        "mean": 0.023099278063627004,
+        "p50": 0.023099245137799033,
+        "p90": 0.023182447338990105,
+        "p99": 0.02320059363548754
+      },
+      "latency_s": {
+        "mean": 4.019625045519206,
+        "p50": 4.0225674324901775,
+        "p90": 4.046791504370049,
+        "p99": 4.056628376883455
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8079/generate"
+    },
+    {
+      "name": "mini-vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 4.209554962115362,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 973.0244733380796,
+      "total_throughput_tok_s": 1329.3566779296614,
+      "request_throughput_req_s": 7.601753697953747,
+      "ttft_s": {
+        "mean": 1.1760133032585145,
+        "p50": 1.1756718105170876,
+        "p90": 1.1890802743611857,
+        "p99": 1.1965600689221174
+      },
+      "tpot_s": {
+        "mean": 0.023509766893666677,
+        "p50": 0.023503561212688567,
+        "p90": 0.02355671509180042,
+        "p99": 0.023585399180159384
+      },
+      "latency_s": {
+        "mean": 4.1617536987541826,
+        "p50": 4.1615294149378315,
+        "p90": 4.1735854162834585,
+        "p99": 4.183465532774571
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8079/generate"
+    },
+    {
+      "name": "mini-vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 3.757937459042296,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 1089.9595974233853,
+      "total_throughput_tok_s": 1489.1147234329258,
+      "request_throughput_req_s": 8.515309354870197,
+      "ttft_s": {
+        "mean": 0.7992853953837766,
+        "p50": 0.7949141184799373,
+        "p90": 0.8360855784267187,
+        "p99": 0.8398867851868271
+      },
+      "tpot_s": {
+        "mean": 0.02285083835170188,
+        "p50": 0.02285918051112942,
+        "p90": 0.022911177134676653,
+        "p99": 0.022922424909926395
+      },
+      "latency_s": {
+        "mean": 3.7013418660499156,
+        "p50": 3.694441830040887,
+        "p90": 3.737632531975396,
+        "p99": 3.7454152739979327
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8079/generate"
+    },
+    {
+      "name": "mini-vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 4.1483754159417,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 987.3744753812714,
+      "total_throughput_tok_s": 1348.9618076742174,
+      "request_throughput_req_s": 7.713863088916183,
+      "ttft_s": {
+        "mean": 1.2143387060423265,
+        "p50": 1.2175829815678298,
+        "p90": 1.2413928146706894,
+        "p99": 1.2423258651280775
+      },
+      "tpot_s": {
+        "mean": 0.022719114812940734,
+        "p50": 0.022707831098030755,
+        "p90": 0.022779152202456604,
+        "p99": 0.022789107867402913
+      },
+      "latency_s": {
+        "mean": 4.0996662872858,
+        "p50": 4.101877758395858,
+        "p90": 4.129368826397695,
+        "p99": 4.134520809110254
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8079/generate"
+    },
+    {
+      "name": "mini-vllm",
+      "model": "meta-llama/Llama-3.2-1B-Instruct",
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "num_requests": 32,
+      "wall_time_s": 4.028822690015659,
+      "total_prompt_tokens": 1500,
+      "total_output_tokens": 4096,
+      "output_throughput_tok_s": 1016.6741788242064,
+      "total_throughput_tok_s": 1388.9913829834616,
+      "request_throughput_req_s": 7.942767022064112,
+      "ttft_s": {
+        "mean": 0.9947731786232907,
+        "p50": 0.9905585125088692,
+        "p90": 1.0213284963043407,
+        "p99": 1.0294038594258017
+      },
+      "tpot_s": {
+        "mean": 0.023420190876045015,
+        "p50": 0.02341217058710754,
+        "p90": 0.02349258607040768,
+        "p99": 0.023512562251151135
+      },
+      "latency_s": {
+        "mean": 3.969137419881008,
+        "p50": 3.9677949824836105,
+        "p90": 4.000754138058983,
+        "p99": 4.011793376810383
+      },
+      "peak_memory_gb": 0.0,
+      "endpoint": "http://127.0.0.1:8079/generate"
+    }
+  ]
+}

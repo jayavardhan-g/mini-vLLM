@@ -88,6 +88,12 @@ Two things this number is, and is not:
 * Prefill still runs the naive gather. Decode is where the time went, so this
   moves the headline; it does not mean everything is fused.
 
+And the number in the other direction, measured the same paired way against
+**real vLLM 0.26.0 over HTTP: 0.16×, i.e. vLLM is 6.2× faster than this.** That
+is the honest ceiling — roughly 6× on TTFT and 6× on per-token latency alike,
+which is what a fused prefill, chunked prefill and CUDA graphs are worth. See
+"Real vLLM" under Phase 6.
+
 ## Phase 6.5: the HTTP front end
 
 `src/mini_vllm/server.py`. `POST /generate`, plus `/health` and `/stats`.
@@ -308,14 +314,52 @@ to recover and block rounding — up to `block_size - 1` slots per sequence —
 costs more than it saves. Paging's memory win comes from length variance; on
 this workload the win comes from Phase 4 sharing instead.
 
-### Real vLLM was not run
+### Real vLLM: it is 6.2× faster than this
 
-The brief asks for it "if feasible", and it is: vLLM 0.26.0 pins
-`torch==2.11.0`, matching this project's build exactly (0.27.0 moved to 2.13.0
-and would not fit). It is not installed because it would have to go in a
-separate environment to avoid disturbing the one every number here was measured
-in, and that was out of scope for this phase rather than impossible. Recorded
-as a deliberate omission with a known path, not as a blocker.
+The brief asks for vLLM as an upper-bound reference "if feasible". It is:
+vLLM 0.26.0 pins `torch==2.11.0`, matching this build exactly (0.27.0 moved to
+2.13.0 and would not fit). It lives in its own `vllm-ref` env so the environment
+every other number here was measured in stays untouched — see SETUP.md.
+
+`benchmarks/vllm_reference.py`, 32 requests × 128 tokens, five paired rounds:
+
+| | vLLM 0.26.0 | ours |
+|---|---|---|
+| output throughput | **6117.9 tok/s** | 1007.2 tok/s |
+| request throughput | 47.80 req/s | 7.87 req/s |
+| TTFT p50 | 164.9 ms | 1088.4 ms |
+| TPOT p50 | 3.73 ms | 23.1 ms |
+| latency p99 | 649.7 ms | 4056.6 ms |
+
+**Median paired ratio 0.16× — vLLM is 6.2× faster.** Tight across rounds (0.15,
+0.15, 0.16, 0.17, 0.19), and both arms produced exactly 4096 tokens in every
+round, so this is the same work measured two ways rather than two workloads.
+
+The measurement is deliberately structured so the number cannot flatter either
+side. One asyncio client streams both servers and times both from its own
+`send`, so TTFT means one thing. Both servers stay up on one card and rounds
+alternate between them, which buys the paired statistic — this box drifts ~1.5×
+with other users' jobs — without a model reload per round. Output length is
+re-tokenized client-side rather than trusted from either server's accounting,
+since both hold frames back at codepoint boundaries and need not agree on when.
+A discarded warm-up round keeps first-request kernel compilation out of both.
+
+**The gap is not the HTTP layer.** Measured on the same card minutes later, the
+in-process engine ran the same workload at 866 tok/s against the server's 1007
+— the front end costs nothing, and both are far below the 2415 tok/s of the
+Phase 6 headline because a neighbouring job had the card at 100%. That is also
+why the ratio is the number to read and the absolutes are not.
+
+Where the 6.2× lives, in the order the numbers implicate:
+
+* **TTFT is 6.6× worse**, which is prefill, and prefill is the part we never
+  fused. It still materialises the whole `[heads, q_len, ctx_len]` score matrix
+  in the naive Python gather; vLLM runs a fused prefill kernel with chunking.
+* **TPOT is 6.2× worse.** Our decode kernel is fused but does no split-K, no
+  CUDA graphs, and re-enters Python for every iteration of the scheduler loop.
+  vLLM captures the decode step as a graph and pays none of that.
+* Nothing here suggests a defect. It is the size of what is left to build, and
+  it is roughly the same multiple in both places.
 
 ## Phase 5: the fused decode kernel
 
