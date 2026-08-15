@@ -48,7 +48,7 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 4 | Radix-tree prefix cache with refcounted eviction | ✅ done |
 | 5 | Fused Triton paged-attention kernel (decode path) | ✅ done |
 | 6 | Benchmarking vs. HF baseline | ✅ done |
-| 6.5 | FastAPI front-end | ✅ done (non-streaming; SSE still to come) |
+| 6.5 | FastAPI front-end, buffered and streaming | ✅ done |
 
 Phase 6.5 is not in the original build plan: the architecture and definition of
 done both call for an HTTP server, but no phase created one. It was scheduled
@@ -160,13 +160,39 @@ registering a future before admission can reject it. Two of them passed against
 the first version of the suite, and one was caught only by the suite hanging —
 the abort test and the pending-map test exist because of that pass.
 
-### Streaming is not here yet
+### Streaming, without touching the engine's contract
 
-`step()` already produces one token per running sequence per iteration, so SSE
-falls out of this same loop. What it needs is a per-token callback, which the
-engine does not expose — and adding one changes `step()`'s output contract,
-which every benchmark in `results/` depends on. It lands as its own change
-rather than riding along with the front end.
+`{"stream": true}` on the same endpoint returns `text/event-stream`: one frame
+per token, then a final frame carrying the same usage and timing fields the
+buffered response returns, then `data: [DONE]`.
+
+The obvious implementation is a per-token callback on the engine. It is the
+wrong one here: `step()`'s return value is the contract every benchmark in
+`results/` was measured against, and widening it to serve the front end couples
+the two. It is not needed either — the loop already holds each `Request`, whose
+`output_token_ids` is the list `step()`'s return value is derived from, so
+after each iteration it pushes whatever is new onto that request's queue. The
+engine gained nothing and lost nothing.
+
+**A token is not a character.** One byte-pair token can be half a multi-byte
+codepoint, so decoding tokens individually emits U+FFFD and then the real
+character on the next token — visibly broken output for any non-ASCII text.
+Deltas are therefore produced by decoding the whole output so far and emitting
+the suffix, holding a frame back while the accumulated decode still ends in a
+replacement character. The concatenation of the deltas is exactly the
+non-streaming `text`, which is what the tests assert against the oracle.
+
+**A hung-up client has to be polled for, not inferred.** The first version
+relied on the generator being closed when the connection dropped, and its test —
+which closed the generator by hand — passed. Against a live server it did not
+work at all: a `curl` killed mid-stream left the request decoding for 12 s to
+its token limit, for a caller that had gone. A plain streaming endpoint on the
+same server *was* closed promptly, so it is not the engine starving the event
+loop. `_sse` now checks `is_disconnected()` after every frame, which stops the
+work within one token, and the test drives that mechanism rather than the one
+that only looked right. A stream cut short — by a hang-up or by an engine
+failure — says so in a final frame: an SSE body that simply stops is
+indistinguishable from one that finished.
 
 ## Phase 6: benchmarking
 
@@ -417,6 +443,10 @@ CUDA_VISIBLE_DEVICES=7 pytest -m gpu
 CUDA_VISIBLE_DEVICES=7 python -m mini_vllm.server --port 8000
 curl -s localhost:8000/generate -H 'content-type: application/json' \
      -d '{"prompt": "The capital of France is", "max_tokens": 32}'
+
+# ...or token by token
+curl -N -s localhost:8000/generate -H 'content-type: application/json' \
+     -d '{"prompt": "The capital of France is", "max_tokens": 32, "stream": true}'
 
 # Phase 0 baseline
 CUDA_VISIBLE_DEVICES=7 python benchmarks/baseline_hf.py \
@@ -866,13 +896,11 @@ the narrow check is the one that ships.
 Collected here because they are referenced from several phase sections above
 and were otherwise only findable by reading all of them.
 
-**The server does not stream, and runs as one process.** `POST /generate`
-returns the whole completion; SSE needs a per-token callback the engine does not
-expose (Phase 6.5 above). And because `configure_torch_runtime()` must be
-applied before the first forward pass — it is worth 33× on decode — the server
-runs a single in-process uvicorn worker. Multiple workers would each need their
-own copy of the weights and their own block pool anyway; scaling out is a
-different design, not a flag.
+**The server runs as one process.** `configure_torch_runtime()` must be applied
+before the first forward pass — it is worth 33× on decode — so the server runs a
+single in-process uvicorn worker. Multiple workers would each need their own
+copy of the weights and their own block pool anyway; scaling out is a different
+design, not a flag.
 
 **A preempted request can still exceed the token budget.** The submission check
 measures the *prompt*, but preemption is by recompute, so a request re-enters
