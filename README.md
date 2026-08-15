@@ -48,7 +48,14 @@ Client → HTTP front-end (FastAPI/asyncio)
 | 4 | Radix-tree prefix cache with refcounted eviction | ✅ done |
 | 5 | Fused Triton paged-attention kernel (decode path) | ✅ done |
 | 6 | Benchmarking vs. HF baseline | ✅ done |
+| 6 | Real vLLM as an upper-bound reference | ✅ done |
 | 6.5 | FastAPI front-end, buffered and streaming | ✅ done |
+
+Every item in the definition of done is met: a working server, a benchmark
+suite, this write-up, a prefix-cache hit rate demonstrated on a multi-turn
+workload, and a measurement against the production system this is a model of.
+The tree is green at **421 tests** — 349 CPU (~6.5 min) and 72 GPU (~14 min),
+no skips and no xfails.
 
 Phase 6.5 is not in the original build plan: the architecture and definition of
 done both call for an HTTP server, but no phase created one. It was scheduled
@@ -160,11 +167,25 @@ CPU, in seconds, rather than against bfloat16 on a GPU in minutes:
   mode that reads as a hang in production. `/health` reports the stored failure.
 
 The tests were checked by breaking the server, the same way the Phase 5 kernel
-tests were. Four mutations: dropping the per-iteration `await`, forgetting the
-abort, resolving futures without removing them from the pending map, and
-registering a future before admission can reject it. Two of them passed against
-the first version of the suite, and one was caught only by the suite hanging —
-the abort test and the pending-map test exist because of that pass.
+tests were — **eight mutations across the phase**, each one a defect a plausible
+implementation could actually have:
+
+| mutation | caught by the first version of the suite? |
+|---|---|
+| drop the per-iteration `await` (no batching) | yes |
+| `cancel()` forgets to abort the request | **no** |
+| resolve futures without removing them from the pending map | **no** |
+| register the future before admission can reject it | **no** |
+| remove the disconnect poll | **no** — and only by hanging |
+| emit deltas without the split-codepoint hold-back | yes |
+| drain streams *after* resolving finished requests (drops the last token) | yes |
+| never resolve a future at all | only by hanging |
+
+Five of the eight were missed or produced a hang rather than a failure. The
+abort test, the pending-map test, the retry-after-rejection test and the
+disconnect test all exist because of that pass, and the two hangs were rewritten
+to fail in seconds instead. A suite that only fails by timing out is a suite
+that will be disabled the first time CI is slow.
 
 ### Streaming, without touching the engine's contract
 
@@ -502,7 +523,33 @@ CUDA_VISIBLE_DEVICES=7 python benchmarks/serving.py --repeats 5
 # Phase 6: prefix-cache hit rate on growing conversations, and what a hit costs
 CUDA_VISIBLE_DEVICES=7 python benchmarks/multi_turn.py --conversations 8 --turns 4
 CUDA_VISIBLE_DEVICES=7 python benchmarks/prefix_cache_value.py
+
+# Phase 6: against real vLLM. Both servers stay up on one card; see SETUP.md
+python benchmarks/vllm_reference.py --repeats 5
 ```
+
+### Where the numbers live
+
+Every benchmark writes its raw output to `results/`, tracked in git, so any
+claim in this file can be checked against the run that produced it without
+re-running anything.
+
+| file | produced by | holds |
+|---|---|---|
+| `serving.json` | `serving.py` | the 3.82× headline, both length modes, per-round ratios |
+| `vllm_reference.json` | `vllm_reference.py` | the 0.16× against real vLLM, per round |
+| `decode_kernel.json` | `decode_kernel.py` | the 7.49× fused-vs-naive kernel result |
+| `multi_turn.json` | `multi_turn.py` | per-turn prefix-cache hit rates |
+| `multi_turn_prefill_heavy.json` | `multi_turn.py --turns 6 --max-new-tokens 8` | the same, prefill-weighted |
+| `prefix_cache_value.json` | `prefix_cache_value.py` | the prefill crossover, and what a hit is worth |
+| `continuous_batching.json` | `continuous_batching.py` | Phase 3 static vs. continuous |
+| `fragmentation.json` | `fragmentation.py` | Phase 1 padding waste vs. paged waste |
+| `baseline_hf_*.json` | `baseline_hf.py` | the Phase 0 baselines |
+
+Absolute throughput in these files drifts by ~1.5× with other users' jobs on the
+shared machine they were measured on. **Every headline is a paired ratio** —
+arms alternating within a round, median of the per-round ratios — for exactly
+that reason.
 
 ## The Phase 0 baseline
 
@@ -959,12 +1006,14 @@ outgrow the budget; and the narrow fix, rejecting on
 `prompt + max_new_tokens`, would refuse a large number of requests that never
 get preempted, including several the current tests submit.
 
-**Deliberately not fixed yet.** Chunked prefill closes it properly — it is the
-same missing capability behind the over-long-prompt rejection — and is the
-right shape of fix rather than a second conservative rejection rule. It is
-deferred until after Phase 5 because the fused kernel changes the cost of a
-prefill chunk, and therefore changes what the chunk size should be. Recorded
-rather than papered over.
+**Deliberately not fixed.** Chunked prefill closes it properly — it is the same
+missing capability behind the over-long-prompt rejection — and is the right
+shape of fix rather than a second conservative rejection rule. It was deferred
+until after Phase 5 because the fused kernel changes the cost of a prefill
+chunk, and therefore what the chunk size should be. **That reason has now
+expired**: Phase 5 landed, and the vLLM comparison since then put a number on
+what the missing capability costs (TTFT 6.6× worse). It is a live candidate
+rather than a resolved question. Recorded rather than papered over.
 
 **Prefills are not chunked.** The general form of the above: a prefill is
 all-or-nothing within one forward pass, so the largest schedulable prompt is
@@ -1006,6 +1055,7 @@ src/mini_vllm/
     prefix_cache.py     radix tree over KV blocks, refcounted with LRU eviction
     scheduler.py        continuous batching policy (no torch, exhaustively tested)
     engine.py           scheduler + paged model, one iteration loop
+    server.py           HTTP front end: one loop task, many waiting handlers
     model/
         llama.py        our Llama forward over the paged cache
         runner.py       greedy generation, static batch (the Phase 3 comparison point)
@@ -1017,6 +1067,8 @@ benchmarks/
     serving.py          Phase 6 whole server vs the naive baseline, like for like
     multi_turn.py       Phase 6 prefix-cache hit rate on growing conversations
     prefix_cache_value.py  Phase 6 what a hit is worth, against context length
+    vllm_reference.py   Phase 6 this server vs real vLLM, one client, both arms
+results/                every benchmark's raw output, tracked so claims are checkable
 scripts/env.sh          storage layout for this host (source before running)
 tests/                  pytest suite (CPU-only unless marked `gpu`)
 ```
